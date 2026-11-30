@@ -23,6 +23,7 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.gotrue.Auth
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.filter.*
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import kotlinx.serialization.KSerializer
@@ -413,6 +414,9 @@ data class SyncSummary(
 }
 
 object SupabaseManager {
+    private const val FETCH_PAGE_SIZE = 500
+    private const val FETCH_MAX_PAGES = 40
+
     private var _currentStoreId: String? = null
     var currentStoreId: String?
         get() = _currentStoreId
@@ -542,306 +546,256 @@ object SupabaseManager {
 
     // --- Customers ---
     private suspend fun fetchCustomersByStoreId(storeIdFilter: String): List<CustomerDto>? {
+        val c = client ?: return null
+        val all = mutableListOf<CustomerDto>()
         return try {
-            client?.postgrest
-                ?.from("customers")
-                ?.select {
+            for (page in 0 until FETCH_MAX_PAGES) {
+                val from = (page * FETCH_PAGE_SIZE).toLong()
+                val to = from + FETCH_PAGE_SIZE - 1
+                val batch = c.postgrest.from("customers").select {
                     filter { eq("store_id", storeIdFilter) }
-                }
-                ?.decodeList<CustomerDto>()
+                    order(column = "id", order = Order.ASCENDING)
+                    range(from, to)
+                }.decodeList<CustomerDto>()
+                all.addAll(batch)
+                if (batch.size < FETCH_PAGE_SIZE) break
+            }
+            all
         } catch (e: Exception) {
+            logError("SupabaseManager", "fetchCustomersByStoreId failed for storeId=$storeIdFilter: ${e.message}", e)
             null
         }
     }
 
+    /**
+     * Chỉ trả dữ liệu của đúng cửa hàng đang đăng nhập. Trả null khi không kết nối được hoặc chưa biết cửa hàng,
+     * trả danh sách rỗng khi cửa hàng chưa có dữ liệu. Không bao giờ lấy dữ liệu của cửa hàng khác.
+     */
     suspend fun fetchCustomers(overrideStoreId: String? = null): List<Customer>? {
-        val targetStoreId = overrideStoreId ?: currentStoreId ?: "SHOP_0901992349"
-        val normalizedTarget = normalizeStoreIdFromPhone(targetStoreId)
-
-        var primaryDtos = fetchCustomersByStoreId(targetStoreId)
-        if (primaryDtos.isNullOrEmpty() && normalizedTarget.isNotBlank() && normalizedTarget != targetStoreId) {
-            primaryDtos = fetchCustomersByStoreId(normalizedTarget)
+        val target = overrideStoreId ?: currentStoreId ?: return null
+        val normalized = normalizeStoreIdFromPhone(target)
+        var dtos = fetchCustomersByStoreId(target)
+        if (dtos != null && dtos.isEmpty() && normalized.isNotBlank() && normalized != target) {
+            dtos = fetchCustomersByStoreId(normalized) ?: return null
         }
+        return dtos?.map { it.toDomain() }
+    }
 
-        if (!primaryDtos.isNullOrEmpty()) {
-            return primaryDtos.map { it.toDomain() }
-        }
-
-        if (targetStoreId != "SHOP_0901992349" && normalizedTarget != "SHOP_0901992349") {
-            val fallbackStoreIds = listOf("SHOP_0901992349", "SHOP_901992349")
-            for (fallbackId in fallbackStoreIds) {
-                val fallbackDtos = fetchCustomersByStoreId(fallbackId)
-                if (!fallbackDtos.isNullOrEmpty()) {
-                    return fallbackDtos.map { it.toDomain() }
-                }
-            }
-        }
-
+    private suspend fun upsertRemote(table: String, dto: CustomerDto): Boolean {
+        val c = client ?: return false
         return try {
-            client?.postgrest
-                ?.from("customers")
-                ?.select()
-                ?.decodeList<CustomerDto>()
-                ?.map { it.toDomain() }
+            c.postgrest.from(table).upsert(dto)
+            SyncedIds.mark(PendingSync.KIND_CUSTOMER, dto.id)
+            true
         } catch (e: Exception) {
-            primaryDtos?.map { it.toDomain() }
+            logError("SupabaseManager", "upsert $table failed: ${e.message}", e)
+            false
         }
     }
 
-    suspend fun insertCustomer(customer: Customer): Boolean {
+    private suspend fun upsertRemote(table: String, dto: EquipmentDto): Boolean {
+        val c = client ?: return false
         return try {
-            val dto = customer.toDto()
-            val finalDto = if (dto.storeId.isNullOrBlank()) dto.copy(storeId = currentStoreId) else dto
-            client?.postgrest
-                ?.from("customers")
-                ?.upsert(finalDto)
+            c.postgrest.from(table).upsert(dto)
+            SyncedIds.mark(PendingSync.KIND_EQUIPMENT, dto.id)
             true
         } catch (e: Exception) {
-            logError("SupabaseManager", "insertCustomer failed: ${e.message}", e)
+            logError("SupabaseManager", "upsert $table failed: ${e.message}", e)
             false
         }
+    }
+
+    private suspend fun upsertRemote(table: String, dto: RentalOrderDto): Boolean {
+        val c = client ?: return false
+        return try {
+            c.postgrest.from(table).upsert(dto)
+            SyncedIds.mark(PendingSync.KIND_ORDER, dto.id)
+            true
+        } catch (e: Exception) {
+            logError("SupabaseManager", "upsert $table failed: ${e.message}", e)
+            false
+        }
+    }
+
+    private suspend fun deleteRemote(table: String, id: String): Boolean {
+        val c = client ?: return false
+        return try {
+            c.postgrest.from(table).delete { filter { eq("id", id) } }
+            when (table) {
+                "customers" -> SyncedIds.unmark(PendingSync.KIND_CUSTOMER, id)
+                "equipment" -> SyncedIds.unmark(PendingSync.KIND_EQUIPMENT, id)
+                "rental_orders" -> SyncedIds.unmark(PendingSync.KIND_ORDER, id)
+            }
+            true
+        } catch (e: Exception) {
+            logError("SupabaseManager", "delete $table/$id failed: ${e.message}", e)
+            false
+        }
+    }
+
+    private suspend fun updateOrderStatusRemote(id: String, status: String): Boolean {
+        val c = client ?: return false
+        return try {
+            c.postgrest.from("rental_orders").update(mapOf("status" to status)) { filter { eq("id", id) } }
+            true
+        } catch (e: Exception) {
+            logError("SupabaseManager", "update order status $id failed: ${e.message}", e)
+            false
+        }
+    }
+
+    /**
+     * Local-first: ghi lên cloud; nếu thất bại (offline, project bị pause...) thì đưa vào hàng đợi
+     * [PendingSync] để tự đồng bộ lại sau. Dữ liệu đã nằm trên máy nên thao tác của người dùng không bị mất.
+     */
+    suspend fun insertCustomer(customer: Customer): Boolean {
+        val dto = customer.toDto().let { if (it.storeId.isNullOrBlank()) it.copy(storeId = currentStoreId) else it }
+        val ok = upsertRemote("customers", dto)
+        if (!ok) PendingSync.enqueueUpsert(PendingSync.KIND_CUSTOMER, dto.id, localFirstJson.encodeToString(dto))
+        return ok
     }
 
     suspend fun deleteCustomer(id: String): Boolean {
-        return try {
-            client?.postgrest
-                ?.from("customers")
-                ?.delete {
-                    filter { eq("id", id) }
-                }
-            true
-        } catch (e: Exception) {
-            false
-        }
+        val ok = deleteRemote("customers", id)
+        if (!ok) PendingSync.enqueueDelete(PendingSync.KIND_CUSTOMER, id)
+        return ok
     }
 
     // --- Equipment ---
     private suspend fun fetchEquipmentByStoreId(storeIdFilter: String): List<EquipmentDto>? {
-        val allDtos = mutableListOf<EquipmentDto>()
-        var page = 0
-        val pageSize = 100
-        val maxPages = 50
-        while (page < maxPages) {
-            val from = (page * pageSize).toLong()
-            val to = from + pageSize - 1
-            val batch = client?.postgrest
-                ?.from("equipment")
-                ?.select {
-                    filter {
-                        eq("store_id", storeIdFilter)
-                    }
+        val c = client ?: return null
+        val all = mutableListOf<EquipmentDto>()
+        return try {
+            for (page in 0 until FETCH_MAX_PAGES) {
+                val from = (page * FETCH_PAGE_SIZE).toLong()
+                val to = from + FETCH_PAGE_SIZE - 1
+                val batch = c.postgrest.from("equipment").select {
+                    filter { eq("store_id", storeIdFilter) }
+                    order(column = "id", order = Order.ASCENDING)
                     range(from, to)
-                }
-                ?.decodeList<EquipmentDto>() ?: return null
-
-            allDtos.addAll(batch)
-            if (batch.size < pageSize) {
-                break
+                }.decodeList<EquipmentDto>()
+                all.addAll(batch)
+                if (batch.size < FETCH_PAGE_SIZE) break
             }
-            page++
+            all
+        } catch (e: Exception) {
+            logError("SupabaseManager", "fetchEquipmentByStoreId failed for storeId=$storeIdFilter: ${e.message}", e)
+            null
         }
-        return allDtos
     }
 
     suspend fun fetchEquipment(overrideStoreId: String? = null): List<Equipment>? {
-        val targetStoreId = overrideStoreId ?: currentStoreId ?: "SHOP_0901992349"
-        val normalizedTarget = normalizeStoreIdFromPhone(targetStoreId)
-
-        logDebug("SupabaseManager", "fetchEquipment: querying with storeId=$targetStoreId (normalized=$normalizedTarget)")
-
-        var primaryDtos: List<EquipmentDto>? = null
-        try {
-            primaryDtos = fetchEquipmentByStoreId(targetStoreId)
-            if (primaryDtos.isNullOrEmpty() && normalizedTarget.isNotBlank() && normalizedTarget != targetStoreId) {
-                primaryDtos = fetchEquipmentByStoreId(normalizedTarget)
-            }
-        } catch (e: Exception) {
-            logError("SupabaseManager", "fetchEquipment primary query failed for storeId=$targetStoreId: ${e.message}", e)
+        val target = overrideStoreId ?: currentStoreId ?: return null
+        val normalized = normalizeStoreIdFromPhone(target)
+        var dtos = fetchEquipmentByStoreId(target)
+        if (dtos != null && dtos.isEmpty() && normalized.isNotBlank() && normalized != target) {
+            dtos = fetchEquipmentByStoreId(normalized) ?: return null
         }
-
-        if (!primaryDtos.isNullOrEmpty()) {
-            logDebug("SupabaseManager", "fetchEquipment: found ${primaryDtos.size} equipment items using storeId=$targetStoreId")
-            return primaryDtos.map { it.toDomain() }
-        }
-
-        // If querying with storeId returns 0 items (or null), check if storeId is "SHOP_DEFAULT" or different from "SHOP_0901992349", and fallback to query with "SHOP_0901992349"
-        if (targetStoreId != "SHOP_0901992349" && normalizedTarget != "SHOP_0901992349") {
-            logDebug("SupabaseManager", "fetchEquipment: initial query for storeId=$targetStoreId returned 0 items. Falling back to SHOP_0901992349...")
-            val fallbackStoreIds = listOf("SHOP_0901992349", "SHOP_901992349")
-            for (fallbackId in fallbackStoreIds) {
-                val fallbackDtos = try {
-                    fetchEquipmentByStoreId(fallbackId)
-                } catch (e: Exception) {
-                    logError("SupabaseManager", "fetchEquipment fallback query failed for storeId=$fallbackId: ${e.message}", e)
-                    null
-                }
-                if (!fallbackDtos.isNullOrEmpty()) {
-                    logDebug("SupabaseManager", "fetchEquipment: fallback to $fallbackId succeeded, found ${fallbackDtos.size} items")
-                    return fallbackDtos.map { it.toDomain() }
-                }
-            }
-        }
-
-        logDebug("SupabaseManager", "fetchEquipment: returned ${primaryDtos?.size ?: 0} items for storeId=$targetStoreId")
-        return primaryDtos?.map { it.toDomain() }
+        logDebug("SupabaseManager", "fetchEquipment: storeId=$target returned ${dtos?.size ?: "null (lỗi/offline)"} items")
+        return dtos?.map { it.toDomain() }
     }
 
     suspend fun insertEquipment(equipment: Equipment): Boolean {
-        return try {
-            val dto = equipment.toDto()
-            val finalDto = if (dto.storeId.isNullOrBlank()) dto.copy(storeId = currentStoreId) else dto
-            client?.postgrest
-                ?.from("equipment")
-                ?.upsert(finalDto)
-            true
-        } catch (e: Exception) {
-            logError("SupabaseManager", "insertEquipment failed: ${e.message}", e)
-            false
-        }
+        val dto = equipment.toDto().let { if (it.storeId.isNullOrBlank()) it.copy(storeId = currentStoreId) else it }
+        val ok = upsertRemote("equipment", dto)
+        if (!ok) PendingSync.enqueueUpsert(PendingSync.KIND_EQUIPMENT, dto.id, localFirstJson.encodeToString(dto))
+        return ok
     }
 
-    suspend fun updateEquipment(equipment: Equipment): Boolean {
-        return try {
-            val dto = equipment.toDto()
-            val finalDto = if (dto.storeId.isNullOrBlank()) dto.copy(storeId = currentStoreId) else dto
-            client?.postgrest
-                ?.from("equipment")
-                ?.update(finalDto) {
-                    filter { eq("id", equipment.id) }
-                }
-            true
-        } catch (e: Exception) {
-            false
-        }
-    }
+    suspend fun updateEquipment(equipment: Equipment): Boolean = insertEquipment(equipment)
 
     suspend fun deleteEquipment(id: String): Boolean {
-        return try {
-            client?.postgrest
-                ?.from("equipment")
-                ?.delete {
-                    filter { eq("id", id) }
-                }
-            true
-        } catch (e: Exception) {
-            false
-        }
+        val ok = deleteRemote("equipment", id)
+        if (!ok) PendingSync.enqueueDelete(PendingSync.KIND_EQUIPMENT, id)
+        return ok
     }
 
     // --- Rental Orders ---
     private suspend fun fetchRentalOrdersByStoreId(storeIdFilter: String): List<RentalOrderDto>? {
+        val c = client ?: return null
+        val all = mutableListOf<RentalOrderDto>()
         return try {
-            client?.postgrest
-                ?.from("rental_orders")
-                ?.select {
+            for (page in 0 until FETCH_MAX_PAGES) {
+                val from = (page * FETCH_PAGE_SIZE).toLong()
+                val to = from + FETCH_PAGE_SIZE - 1
+                val batch = c.postgrest.from("rental_orders").select {
                     filter { eq("store_id", storeIdFilter) }
-                }
-                ?.decodeList<RentalOrderDto>()
+                    order(column = "id", order = Order.ASCENDING)
+                    range(from, to)
+                }.decodeList<RentalOrderDto>()
+                all.addAll(batch)
+                if (batch.size < FETCH_PAGE_SIZE) break
+            }
+            all
         } catch (e: Exception) {
+            logError("SupabaseManager", "fetchRentalOrdersByStoreId failed for storeId=$storeIdFilter: ${e.message}", e)
             null
         }
     }
 
     suspend fun fetchRentalOrders(overrideStoreId: String? = null): List<RentalOrder>? {
-        val targetStoreId = overrideStoreId ?: currentStoreId ?: "SHOP_0901992349"
-        val normalizedTarget = normalizeStoreIdFromPhone(targetStoreId)
-
-        var primaryDtos = fetchRentalOrdersByStoreId(targetStoreId)
-        if (primaryDtos.isNullOrEmpty() && normalizedTarget.isNotBlank() && normalizedTarget != targetStoreId) {
-            primaryDtos = fetchRentalOrdersByStoreId(normalizedTarget)
+        val target = overrideStoreId ?: currentStoreId ?: return null
+        val normalized = normalizeStoreIdFromPhone(target)
+        var dtos = fetchRentalOrdersByStoreId(target)
+        if (dtos != null && dtos.isEmpty() && normalized.isNotBlank() && normalized != target) {
+            dtos = fetchRentalOrdersByStoreId(normalized) ?: return null
         }
-
-        if (!primaryDtos.isNullOrEmpty()) {
-            return primaryDtos.map { it.toDomain() }
-        }
-
-        if (targetStoreId != "SHOP_0901992349" && normalizedTarget != "SHOP_0901992349") {
-            val fallbackStoreIds = listOf("SHOP_0901992349", "SHOP_901992349")
-            for (fallbackId in fallbackStoreIds) {
-                val fallbackDtos = fetchRentalOrdersByStoreId(fallbackId)
-                if (!fallbackDtos.isNullOrEmpty()) {
-                    return fallbackDtos.map { it.toDomain() }
-                }
-            }
-        }
-
-        return try {
-            client?.postgrest
-                ?.from("rental_orders")
-                ?.select()
-                ?.decodeList<RentalOrderDto>()
-                ?.map { it.toDomain() }
-        } catch (e: Exception) {
-            primaryDtos?.map { it.toDomain() }
-        }
+        return dtos?.map { it.toDomain() }
     }
 
     suspend fun insertRentalOrder(order: RentalOrder): Boolean {
-        return try {
-            val dto = order.toDto()
-            val finalDto = if (dto.storeId.isNullOrBlank()) dto.copy(storeId = currentStoreId) else dto
-            client?.postgrest
-                ?.from("rental_orders")
-                ?.upsert(finalDto)
-            true
-        } catch (e: Exception) {
-            logError("SupabaseManager", "insertRentalOrder failed: ${e.message}", e)
-            false
-        }
+        val dto = order.toDto().let { if (it.storeId.isNullOrBlank()) it.copy(storeId = currentStoreId) else it }
+        val ok = upsertRemote("rental_orders", dto)
+        if (!ok) PendingSync.enqueueUpsert(PendingSync.KIND_ORDER, dto.id, localFirstJson.encodeToString(dto))
+        return ok
     }
 
     suspend fun deleteRentalOrder(id: String): Boolean {
-        return try {
-            client?.postgrest
-                ?.from("rental_orders")
-                ?.delete {
-                    filter { eq("id", id) }
-                }
-            true
-        } catch (e: Exception) {
-            logError("SupabaseManager", "deleteRentalOrder failed: ${e.message}", e)
-            false
-        }
+        val ok = deleteRemote("rental_orders", id)
+        if (!ok) PendingSync.enqueueDelete(PendingSync.KIND_ORDER, id)
+        return ok
     }
 
     suspend fun updateRentalOrderStatus(id: String, status: String): Boolean {
-        return try {
-            client?.postgrest
-                ?.from("rental_orders")
-                ?.update(
-                    mapOf("status" to status)
-                ) {
-                    filter { eq("id", id) }
-                }
-            true
-        } catch (e: Exception) {
-            false
-        }
+        val ok = updateOrderStatusRemote(id, status)
+        if (!ok) PendingSync.enqueueStatus(id, status)
+        return ok
     }
 
-    suspend fun updateRentalOrderExtension(order: RentalOrder): Boolean {
-        return try {
-            val dto = order.toDto()
-            val finalDto = if (dto.storeId.isNullOrBlank()) dto.copy(storeId = currentStoreId) else dto
-            client?.postgrest
-                ?.from("rental_orders")
-                ?.upsert(finalDto)
-            true
-        } catch (e: Exception) {
-            false
+    suspend fun updateRentalOrderExtension(order: RentalOrder): Boolean = insertRentalOrder(order)
+
+    /** Đẩy các thay đổi đang chờ lên cloud. Trả về số thay đổi còn lại (0 = đã đồng bộ hết). */
+    suspend fun flushPending(): Int {
+        if (client == null) return PendingSync.count()
+        return PendingSync.flush { op ->
+            when (op.kind) {
+                PendingSync.KIND_CUSTOMER -> when (op.action) {
+                    PendingSync.ACTION_DELETE -> deleteRemote("customers", op.id)
+                    else -> op.payload?.let { upsertRemote("customers", localFirstJson.decodeFromString<CustomerDto>(it)) } ?: true
+                }
+                PendingSync.KIND_EQUIPMENT -> when (op.action) {
+                    PendingSync.ACTION_DELETE -> deleteRemote("equipment", op.id)
+                    else -> op.payload?.let { upsertRemote("equipment", localFirstJson.decodeFromString<EquipmentDto>(it)) } ?: true
+                }
+                PendingSync.KIND_ORDER -> when (op.action) {
+                    PendingSync.ACTION_DELETE -> deleteRemote("rental_orders", op.id)
+                    PendingSync.ACTION_STATUS -> op.payload?.let { updateOrderStatusRemote(op.id, it) } ?: true
+                    else -> op.payload?.let { upsertRemote("rental_orders", localFirstJson.decodeFromString<RentalOrderDto>(it)) } ?: true
+                }
+                else -> true // loại không biết: bỏ qua để không kẹt hàng đợi
+            }
         }
     }
 
     // --- Store Settings ---
     suspend fun fetchStoreSettings(): StoreSettingsDto? {
         val storeId = currentStoreId
+        if (storeId.isNullOrBlank()) return null
         return try {
             val response = client?.postgrest
                 ?.from("store_settings")
                 ?.select {
-                    if (!storeId.isNullOrBlank()) {
-                        filter { eq("store_id", storeId) }
-                    }
+                    filter { eq("store_id", storeId) }
                 }
                 ?.decodeList<StoreSettingsDto>()
                 ?.firstOrNull()

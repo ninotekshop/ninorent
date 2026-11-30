@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -455,9 +456,12 @@ class SupabaseClientTest {
     }
 
     @Test
-    fun testFetchEquipmentFallbackForShopDefault() = runTest {
-        // Querying with SHOP_DEFAULT or overriding store ID
-        val equipmentDefault = SupabaseManager.fetchEquipment("SHOP_DEFAULT")
-        println("Fetched equipment for SHOP_DEFAULT (with fallback): ${equipmentDefault?.size}")
+    fun testFetchWithoutStoreIdNeverReturnsOtherStoreData() = runTest {
+        // Chưa biết cửa hàng đang đăng nhập: không được lấy dữ liệu của cửa hàng mặc định/khác.
+        SupabaseManager.currentStoreId = null
+        assertNull(SupabaseManager.fetchCustomers())
+        assertNull(SupabaseManager.fetchEquipment())
+        assertNull(SupabaseManager.fetchRentalOrders())
+        assertNull(SupabaseManager.fetchStoreSettings())
     }
 }

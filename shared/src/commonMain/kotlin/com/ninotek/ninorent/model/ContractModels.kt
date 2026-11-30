@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ninotek.ninorent.utils.parseCccdQrPayload
+import kotlinx.serialization.Serializable
 
 enum class PaperSize(val label: String) {
     A4("Khổ A4"),
@@ -165,6 +166,7 @@ data class NotificationItem(
     val isRead: Boolean = false
 )
 
+@Serializable
 data class Customer(
     val id: String = randomUuid(),
     val name: String,
@@ -276,6 +278,7 @@ data class ContractInfo(
     val contractDate: String = ""
 )
 
+@Serializable
 data class RentalOrder(
     val id: String = randomUuid(),
     val equipmentName: String,
@@ -340,6 +343,7 @@ data class ParsedCccdData(
     val gender: String = ""
 )
 
+@Serializable
 data class CartItem(
     val id: String = randomUuid(),
     val equipmentName: String,

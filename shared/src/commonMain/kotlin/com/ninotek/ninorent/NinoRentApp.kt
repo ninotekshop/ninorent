@@ -5,6 +5,7 @@ import com.ninotek.ninorent.platform.PlatformContext
 import com.ninotek.ninorent.platform.openPrefs
 import com.ninotek.ninorent.platform.LocalPlatformContext
 import com.ninotek.ninorent.platform.showToast
+import com.ninotek.ninorent.platform.logError
 import com.ninotek.ninorent.platform.randomUuid
 import androidx.compose.foundation.layout.Box
 import coil3.ImageLoader
@@ -49,12 +50,17 @@ import com.ninotek.ninorent.ui.auth.SplashScreen
 import com.ninotek.ninorent.ui.dashboard.*
 import com.ninotek.ninorent.ui.theme.NinoRentTheme
 import com.ninotek.ninorent.ui.theme.PrimaryOrange
+import com.ninotek.ninorent.utils.LocalDataStore
 import com.ninotek.ninorent.utils.NotificationHelper
+import com.ninotek.ninorent.utils.PendingSync
+import com.ninotek.ninorent.utils.SyncedIds
+import com.ninotek.ninorent.utils.mergeLocalFirst
 import com.ninotek.ninorent.utils.SupabaseManager
 import com.ninotek.ninorent.utils.reconcileEquipmentStatus
 import com.ninotek.ninorent.utils.updateOrdersOverdueStatus24h
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -94,7 +100,7 @@ fun NinoRentRoot() {
 fun NinoRentApp() {
     val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
-    val prefs = remember { context.openPrefs("ninorent_prefs") }
+    val prefs = remember { context.openPrefs("ninorent_prefs").also { PendingSync.init(it) } }
     val hasCompletedOnboarding = remember { prefs.getBoolean("has_completed_onboarding", false) }
     val hasClearedDemoData = remember { prefs.getBoolean("hasClearedDemoData", false) }
     val activeSession = remember { UserAccountStore.getCurrentSession(context) }
@@ -115,6 +121,10 @@ fun NinoRentApp() {
     var isBiometricEnabled by remember { mutableStateOf(true) }
     var lessorInfo by remember { mutableStateOf<LessorInfo>(loadLessorInfoFromPrefs(context)) }
     var bankAccountInfo by remember { mutableStateOf<BankAccountInfo>(loadBankAccountInfoFromPrefs(context)) }
+
+    // Local-first: chỉ lưu xuống máy sau khi đã nạp xong dữ liệu máy của cửa hàng đang đăng nhập.
+    var localLoaded by remember { mutableStateOf(false) }
+    var localStoreId by remember { mutableStateOf("") }
 
     var devicesList by remember { mutableStateOf(if (hasClearedDemoData) emptyList() else defaultDevicesList) }
     var ordersList by remember { mutableStateOf(if (hasClearedDemoData) emptyList() else defaultOrdersList) }
@@ -149,8 +159,17 @@ fun NinoRentApp() {
                         ?: "SHOP_0901992349"
                     val fetched = SupabaseManager.fetchEquipment(activeStoreId)
                     if (fetched != null) {
-                        withContext(Dispatchers.Main) {
-                            devicesList = fetched
+                        val isDemo = !prefs.getBoolean("hasClearedDemoData", false)
+                        if (isDemo) {
+                            withContext(Dispatchers.Main) { devicesList = fetched }
+                        } else {
+                            // Local-first: gộp, không để dữ liệu cloud (kể cả rỗng) ghi đè thay đổi trên máy.
+                            val (pendingUp, pendingDel) = PendingSync.pendingIds(PendingSync.KIND_EQUIPMENT)
+                            val synced = SyncedIds.get(PendingSync.KIND_EQUIPMENT)
+                            val merged = mergeLocalFirst(devicesList, fetched, pendingUp, pendingDel, synced) { it.id }
+                            SyncedIds.replace(PendingSync.KIND_EQUIPMENT, fetched.map { it.id }.toSet() + (synced intersect pendingUp))
+                            withContext(Dispatchers.Main) { devicesList = merged.merged }
+                            merged.toPush.forEach { SupabaseManager.insertEquipment(it) }
                         }
                     } else {
                         withContext(Dispatchers.Main) {
@@ -175,8 +194,18 @@ fun NinoRentApp() {
         }
     }
 
-    // Cloud Data Pull on App Launch & Login
+    // Local-first: nạp dữ liệu trên máy trước, rồi đẩy thay đổi đang chờ, rồi mới gộp dữ liệu cloud vào.
     LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) {
+            localLoaded = false
+            if (prefs.getBoolean("hasClearedDemoData", false)) {
+                // Đăng xuất: không để dữ liệu của cửa hàng này lẫn sang tài khoản đăng nhập sau.
+                customersList = emptyList()
+                devicesList = emptyList()
+                ordersList = emptyList()
+            }
+            return@LaunchedEffect
+        }
         withContext(ioDispatcher) {
             try {
                 val activeSession = UserAccountStore.getCurrentSession(context)
@@ -184,6 +213,27 @@ fun NinoRentApp() {
                     ?: UserAccountStore.activeStoreId.takeIf { it.isNotBlank() }
                     ?: activeSession?.storeId?.takeIf { it.isNotBlank() }
                     ?: "SHOP_0901992349"
+
+                // 1. Nạp dữ liệu trên máy (hiển thị ngay, không cần mạng)
+                val localCusts = LocalDataStore.loadCustomers(prefs, activeStoreId)
+                val localEquips = LocalDataStore.loadEquipment(prefs, activeStoreId)
+                val localOrders = LocalDataStore.loadOrders(prefs, activeStoreId)
+                val hasLocal = localCusts != null || localEquips != null || localOrders != null
+                withContext(Dispatchers.Main) {
+                    if (hasLocal) {
+                        customersList = localCusts ?: emptyList()
+                        devicesList = localEquips ?: emptyList()
+                        ordersList = localOrders ?: emptyList()
+                        prefs.edit().putBoolean("hasClearedDemoData", true).apply()
+                    }
+                    localStoreId = activeStoreId
+                    localLoaded = true
+                }
+
+                // 2. Đẩy các thay đổi làm lúc offline lên cloud
+                SupabaseManager.flushPending()
+
+                // 3. Lấy dữ liệu cloud và gộp vào dữ liệu máy
                 val custsDeferred = async { SupabaseManager.fetchCustomers() }
                 val equipsDeferred = async { SupabaseManager.fetchEquipment(activeStoreId) }
                 val ordersDeferred = async { SupabaseManager.fetchRentalOrders() }
@@ -194,6 +244,7 @@ fun NinoRentApp() {
                 val remoteOrders = ordersDeferred.await()
                 val remoteSettings = settingsDeferred.await()
 
+                val cloudUnreachable = remoteCusts == null && remoteEquips == null && remoteOrders == null
                 val hasRemoteData = !remoteCusts.isNullOrEmpty() ||
                         !remoteEquips.isNullOrEmpty() ||
                         !remoteOrders.isNullOrEmpty() ||
@@ -204,11 +255,26 @@ fun NinoRentApp() {
                         (remoteOrders != null && remoteOrders.isEmpty()) &&
                         (remoteSettings == null)
 
+                // Chế độ demo (chưa có dữ liệu máy, chưa xóa demo): coi như máy chưa có gì để không đẩy dữ liệu demo lên cloud.
+                val (custUp, custDel) = PendingSync.pendingIds(PendingSync.KIND_CUSTOMER)
+                val (equipUp, equipDel) = PendingSync.pendingIds(PendingSync.KIND_EQUIPMENT)
+                val (orderUp, orderDel) = PendingSync.pendingIds(PendingSync.KIND_ORDER)
+                val custSynced = SyncedIds.get(PendingSync.KIND_CUSTOMER)
+                val equipSynced = SyncedIds.get(PendingSync.KIND_EQUIPMENT)
+                val orderSynced = SyncedIds.get(PendingSync.KIND_ORDER)
+                val mergedCusts = mergeLocalFirst(localCusts ?: emptyList(), remoteCusts, custUp, custDel, custSynced) { it.id }
+                val mergedEquips = mergeLocalFirst(localEquips ?: emptyList(), remoteEquips, equipUp, equipDel, equipSynced) { it.id }
+                val mergedOrders = mergeLocalFirst(localOrders ?: emptyList(), remoteOrders, orderUp, orderDel, orderSynced) { it.id }
+                // Cập nhật danh sách id đã đồng bộ = những gì cloud đang có (+ thay đổi đang chờ đẩy của bản ghi từng đồng bộ)
+                if (remoteCusts != null) SyncedIds.replace(PendingSync.KIND_CUSTOMER, remoteCusts.map { it.id }.toSet() + (custSynced intersect custUp))
+                if (remoteEquips != null) SyncedIds.replace(PendingSync.KIND_EQUIPMENT, remoteEquips.map { it.id }.toSet() + (equipSynced intersect equipUp))
+                if (remoteOrders != null) SyncedIds.replace(PendingSync.KIND_ORDER, remoteOrders.map { it.id }.toSet() + (orderSynced intersect orderUp))
+
                 withContext(Dispatchers.Main) {
-                    if (hasRemoteData) {
-                        if (remoteCusts != null) customersList = remoteCusts
-                        if (remoteEquips != null) devicesList = remoteEquips
-                        if (remoteOrders != null) ordersList = remoteOrders
+                    if (hasRemoteData || hasLocal) {
+                        if (remoteCusts != null || hasLocal) customersList = mergedCusts.merged
+                        if (remoteEquips != null || hasLocal) devicesList = mergedEquips.merged
+                        if (remoteOrders != null || hasLocal) ordersList = mergedOrders.merged
 
                         if (remoteSettings != null) {
                             val newLessorInfo = LessorInfo(
@@ -242,10 +308,47 @@ fun NinoRentApp() {
                             customersList = emptyList()
                         }
                     }
+                    if (cloudUnreachable) {
+                        showToast(context, "Đang offline: dữ liệu được lưu trên máy và sẽ tự đồng bộ khi có mạng")
+                    }
                 }
-            } catch (_: Exception) {
-                // Offline status or network error fallback: keep local/demo state intact
+
+                // 4. Bản ghi chỉ có trên máy: đẩy lên cloud (nếu lỗi sẽ tự vào hàng đợi)
+                mergedCusts.toPush.forEach { SupabaseManager.insertCustomer(it) }
+                mergedEquips.toPush.forEach { SupabaseManager.insertEquipment(it) }
+                mergedOrders.toPush.forEach { SupabaseManager.insertRentalOrder(it) }
+            } catch (e: Exception) {
+                logError("NinoRentApp", "Cloud pull failed, keeping local data: ${e.message}", e)
             }
+        }
+    }
+
+    // Tự thử đồng bộ lại các thay đổi đang chờ khi có mạng trở lại.
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) return@LaunchedEffect
+        while (true) {
+            delay(60_000)
+            withContext(ioDispatcher) { SupabaseManager.flushPending() }
+        }
+    }
+
+    // Lưu dữ liệu xuống máy mỗi khi danh sách thay đổi (chế độ demo thì không lưu).
+    LaunchedEffect(devicesList, localLoaded, localStoreId) {
+        if (localLoaded && localStoreId.isNotBlank() && prefs.getBoolean("hasClearedDemoData", false)) {
+            val snapshot = devicesList
+            withContext(ioDispatcher) { LocalDataStore.saveEquipment(prefs, localStoreId, snapshot) }
+        }
+    }
+    LaunchedEffect(ordersList, localLoaded, localStoreId) {
+        if (localLoaded && localStoreId.isNotBlank() && prefs.getBoolean("hasClearedDemoData", false)) {
+            val snapshot = ordersList
+            withContext(ioDispatcher) { LocalDataStore.saveOrders(prefs, localStoreId, snapshot) }
+        }
+    }
+    LaunchedEffect(customersList, localLoaded, localStoreId) {
+        if (localLoaded && localStoreId.isNotBlank() && prefs.getBoolean("hasClearedDemoData", false)) {
+            val snapshot = customersList
+            withContext(ioDispatcher) { LocalDataStore.saveCustomers(prefs, localStoreId, snapshot) }
         }
     }
 
