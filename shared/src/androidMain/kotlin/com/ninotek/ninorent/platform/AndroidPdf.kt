@@ -74,6 +74,8 @@ private class AndroidPdfPage(private val canvas: Canvas) : PdfPage {
         val width = height * original.width.toFloat() / original.height.toFloat()
         val scaled = Bitmap.createScaledBitmap(original, width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1), true)
         canvas.drawBitmap(scaled, x, y, null)
+        if (scaled !== original) scaled.recycle()
+        original.recycle()
     }
 }
 
@@ -127,7 +129,9 @@ private class BytesPrintAdapter(private val jobName: String, private val pdfByte
 }
 
 actual fun printPdf(context: PlatformContext, jobName: String, pdfBytes: ByteArray) {
-    val printManager = context.getSystemService(android.content.Context.PRINT_SERVICE) as PrintManager
+    // PrintManager.print() chỉ hoạt động với Activity context; Application context sẽ ném exception.
+    val printManager = context.getSystemService(android.content.Context.PRINT_SERVICE) as? PrintManager
+        ?: throw IllegalStateException("Thiết bị không hỗ trợ dịch vụ in")
     printManager.print(jobName, BytesPrintAdapter(jobName, pdfBytes), PrintAttributes.Builder().build())
 }
 

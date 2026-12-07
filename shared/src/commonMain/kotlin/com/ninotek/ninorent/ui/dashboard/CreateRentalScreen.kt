@@ -347,11 +347,9 @@ fun CreateRentalScreen(
     val netTotalFormatted = formatCurrencyAmount(netTotal.toString())
     val dailyTotalFormatted = formatCurrencyAmount(dailyTotal.toString())
 
-    // Scroll Position Reset when entering Step 3 & Step 4 & default advance payment amount
+    // Đưa nội dung về đầu trang mỗi khi đổi bước (scrollState dùng chung cho mọi bước) & đặt mặc định tiền cọc
     LaunchedEffect(state.currentStep) {
-        if (state.currentStep == 3 || state.currentStep == 4) {
-            scrollState.scrollTo(0)
-        }
+        scrollState.scrollTo(0)
         if (state.currentStep == 3) {
             state.advancePaymentAmount = netTotalFormatted
         }

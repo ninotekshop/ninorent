@@ -15,8 +15,12 @@ import com.ninotek.ninorent.platform.sharePdf
 import com.ninotek.ninorent.platform.showToast
 
 fun printContract(context: PlatformContext, order: RentalOrder, paperSize: PaperSize) {
-    val jobName = "NinoRent_HopDong_${order.id.replace("#", "")}"
-    printPdf(context, jobName, generateContractPdf(order, paperSize, context))
+    try {
+        val jobName = "NinoRent_HopDong_${order.id.replace("#", "")}"
+        printPdf(context, jobName, generateContractPdf(order, paperSize, context))
+    } catch (e: Throwable) {
+        showToast(context, "Lỗi in hợp đồng: ${e.message}")
+    }
 }
 
 fun shareContractPdf(context: PlatformContext, order: RentalOrder, paperSize: PaperSize) {

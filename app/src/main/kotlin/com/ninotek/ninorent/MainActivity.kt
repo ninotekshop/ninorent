@@ -12,7 +12,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CompositionLocalProvider(LocalPlatformContext provides applicationContext) {
+            CompositionLocalProvider(LocalPlatformContext provides this@MainActivity) {
                 NinoRentRoot()
             }
         }
