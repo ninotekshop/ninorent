@@ -169,9 +169,9 @@ fun RentalOrdersScreen(
                 devicesList = devicesList,
                 customersList = customersList,
                 onClearDemoData = onClearDemoData,
+                // Chỉ lưu đơn; vẫn ở lại luồng tạo đơn để sang bước in hợp đồng (thoát ở onSuccess khi hoàn tất).
                 onCreateOrder = { newOrder ->
                     onCreateOrder(newOrder)
-                    updateSubScreen(null)
                 },
                 onPrintContract = { order ->
                     selectedOrderForPrint = order
