@@ -15,6 +15,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.ninotek.ninorent.utils.NewOrderNotifier
 import com.ninotek.ninorent.utils.OverdueNotifier
 import java.util.concurrent.TimeUnit
 
@@ -33,6 +34,9 @@ actual fun RequestNotificationPermission() {
 class OverdueCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
         OverdueNotifier.runInBackground(applicationContext)
+        val prefs = applicationContext.openPrefs(OverdueNotifier.PREFS_NAME)
+        val storeId = prefs.getString(OverdueNotifier.KEY_STORE_ID, null).orEmpty()
+        NewOrderNotifier.check(applicationContext, prefs, storeId)
         Result.success()
     } catch (e: Exception) {
         Result.retry()
@@ -40,7 +44,7 @@ class OverdueCheckWorker(context: Context, params: WorkerParameters) : Coroutine
 }
 
 actual fun scheduleOverdueChecks(context: PlatformContext) {
-    val request = PeriodicWorkRequestBuilder<OverdueCheckWorker>(1, TimeUnit.HOURS).build()
+    val request = PeriodicWorkRequestBuilder<OverdueCheckWorker>(15, TimeUnit.MINUTES).build()
     WorkManager.getInstance(context.applicationContext)
-        .enqueueUniquePeriodicWork("ninorent_overdue_check", ExistingPeriodicWorkPolicy.KEEP, request)
+        .enqueueUniquePeriodicWork("ninorent_overdue_check", ExistingPeriodicWorkPolicy.UPDATE, request)
 }

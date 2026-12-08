@@ -52,6 +52,7 @@ import com.ninotek.ninorent.ui.theme.NinoRentTheme
 import com.ninotek.ninorent.ui.theme.PrimaryOrange
 import com.ninotek.ninorent.utils.AccountAuth
 import com.ninotek.ninorent.utils.LocalDataStore
+import com.ninotek.ninorent.utils.NewOrderNotifier
 import com.ninotek.ninorent.utils.OverdueNotifier
 import com.ninotek.ninorent.platform.RequestNotificationPermission
 import com.ninotek.ninorent.platform.scheduleOverdueChecks
@@ -420,7 +421,18 @@ fun NinoRentApp() {
             val snapshot = ordersList
             withContext(ioDispatcher) {
                 prefs.edit().putString(OverdueNotifier.KEY_STORE_ID, localStoreId).apply()
+                prefs.edit().putBoolean(NewOrderNotifier.KEY_NOTIFY_ENABLED, isOwner).apply()
                 OverdueNotifier.notifyIfNeeded(context, prefs, snapshot)
+            }
+        }
+    }
+
+    // Chủ shop: thỉnh thoảng hỏi cloud xem nhân viên có tạo đơn thuê mới không (khi app đang mở)
+    LaunchedEffect(localLoaded, localStoreId, isOwner) {
+        if (isOwner && localLoaded && localStoreId.isNotBlank()) {
+            while (true) {
+                delay(60_000)
+                withContext(ioDispatcher) { NewOrderNotifier.check(context, prefs, localStoreId) }
             }
         }
     }
@@ -508,6 +520,7 @@ fun NinoRentApp() {
                     val innerModifier = Modifier.padding(innerPadding)
                     val handleCreateOrder: (RentalOrder) -> Unit = { newOrder ->
                         ordersList = listOf(newOrder) + ordersList
+                        NewOrderNotifier.markKnown(prefs, localStoreId, newOrder.id)
                         devicesList = devicesList.map {
                             if (it.name.contains(newOrder.equipmentName.substringBefore("+").trim(), ignoreCase = true)) {
                                 val updatedEq = it.copy(status = "Đang thuê")
