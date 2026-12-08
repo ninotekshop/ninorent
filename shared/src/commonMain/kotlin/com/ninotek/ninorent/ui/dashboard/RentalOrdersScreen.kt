@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.ninotek.ninorent.model.CreateRentalOrderState
 import com.ninotek.ninorent.model.Customer
 import com.ninotek.ninorent.model.Equipment
@@ -437,7 +436,7 @@ fun RentalOrdersScreen(
                                         if (!order.idCardFrontPhotoUri.isNullOrBlank()) {
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                AsyncImage(
+                                                PhotoImage(
                                                     model = order.idCardFrontPhotoUri,
                                                     contentDescription = "CCCD",
                                                     contentScale = ContentScale.Crop,
@@ -521,7 +520,7 @@ fun RentalOrdersScreen(
                             .clickable { fullScreenImageUri = null },
                         contentAlignment = Alignment.Center
                     ) {
-                        AsyncImage(
+                        PhotoImage(
                             model = fullScreenImageUri,
                             contentDescription = "Ảnh giấy tờ lớn",
                             contentScale = ContentScale.Fit,

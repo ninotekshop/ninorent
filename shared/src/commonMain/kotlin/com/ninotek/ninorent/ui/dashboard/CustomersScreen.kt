@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import com.ninotek.ninorent.model.Customer
 import com.ninotek.ninorent.ui.theme.NinoRentTheme
 import com.ninotek.ninorent.ui.theme.PrimaryOrange
-import coil3.compose.AsyncImage
 
 val defaultCustomersList = listOf(
     Customer("1", "Nguyễn Văn Nam", "090 123 4567", "123 Lê Lợi, TP. Quy Nhơn, Gia Lai", "Cá nhân", "nam.nguyen@example.com", "012345678901"),
@@ -537,7 +536,7 @@ fun CustomersScreen(
                         ) {
                             if (!cust.idCardFrontPhotoUri.isNullOrEmpty()) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    AsyncImage(
+                                    PhotoImage(
                                         model = cust.idCardFrontPhotoUri,
                                         contentDescription = "Mặt trước",
                                         contentScale = ContentScale.Crop,
@@ -552,7 +551,7 @@ fun CustomersScreen(
                             }
                             if (!cust.idCardBackPhotoUri.isNullOrEmpty()) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    AsyncImage(
+                                    PhotoImage(
                                         model = cust.idCardBackPhotoUri,
                                         contentDescription = "Mặt sau",
                                         contentScale = ContentScale.Crop,

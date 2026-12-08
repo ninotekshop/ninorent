@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
 import com.ninotek.ninorent.platform.rememberPhoneDialer
 import com.ninotek.ninorent.platform.showToast
 import androidx.compose.foundation.layout.*
@@ -396,7 +395,7 @@ fun RentalOrderDetailScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 rowItems.forEach { (label, uri) ->
                                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        AsyncImage(
+                                        PhotoImage(
                                             model = uri,
                                             contentDescription = label,
                                             contentScale = ContentScale.Crop,
@@ -422,7 +421,7 @@ fun RentalOrderDetailScreen(
                     onDismissRequest = { zoomPhoto = null },
                     confirmButton = { TextButton(onClick = { zoomPhoto = null }) { Text("Đóng") } },
                     text = {
-                        AsyncImage(
+                        PhotoImage(
                             model = uri,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
