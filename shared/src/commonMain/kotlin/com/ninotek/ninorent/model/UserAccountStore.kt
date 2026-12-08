@@ -1,5 +1,6 @@
 package com.ninotek.ninorent.model
 
+import com.ninotek.ninorent.utils.PasswordVerifier
 import com.ninotek.ninorent.platform.ioDispatcher
 import com.ninotek.ninorent.platform.logDebug
 import com.ninotek.ninorent.platform.logWarn
@@ -259,6 +260,7 @@ object UserAccountStore {
         val accounts = getRegisteredAccounts(context).toMutableList()
         accounts.removeAll { it.phone == phone }
         saveAccounts(context, accounts)
+        context.openPrefs(PREF_NAME).edit().remove(offlineVerifierKey(phone)).apply()
         logDebug("UserAccountStore", "deleteAccountByPhone: deleted local account for phone=$phone")
     }
 
@@ -285,17 +287,43 @@ object UserAccountStore {
                     it.phone == finalAcc.phone || it.email.equals(finalAcc.email, ignoreCase = true)
                 }
                 saveAccounts(context, local + finalAcc)
+                saveOfflineVerifier(context, finalAcc.phone, password)
                 setCurrentSession(context, finalAcc)
                 logDebug("UserAccountStore", "validateCredentials: signed in phone=${finalAcc.phone}, storeId=${finalAcc.storeId}")
                 finalAcc
             }
             is SignInOutcome.InvalidCredentials -> null
             is SignInOutcome.NetworkError -> {
+                val offlineAcc = tryOfflineLogin(context, trimmedIdentifier, password)
+                if (offlineAcc != null) return offlineAcc
                 lastLoginError = "Không có kết nối tới máy chủ. Vui lòng kiểm tra mạng rồi đăng nhập lại." +
                     (outcome.message.takeIf { it.isNotBlank() }?.let { " [${it.take(160)}]" } ?: "")
                 null
             }
         }
+    }
+
+    private fun offlineVerifierKey(phone: String) = "offline_verifier_$phone"
+
+    private fun saveOfflineVerifier(context: PlatformContext, phone: String, password: String) {
+        try {
+            context.openPrefs(PREF_NAME).edit().putString(offlineVerifierKey(phone), PasswordVerifier.create(password)).apply()
+        } catch (e: Exception) {
+            logError("UserAccountStore", "saveOfflineVerifier failed: ${e.message}", e)
+        }
+    }
+
+    /** Không có mạng: cho vào nếu tài khoản đã từng đăng nhập online trên máy này và mật khẩu khớp dấu kiểm đã lưu. */
+    private fun tryOfflineLogin(context: PlatformContext, identifier: String, password: String): UserAccount? {
+        val account = getRegisteredAccounts(context).find {
+            it.phone == identifier || it.email.equals(identifier, ignoreCase = true) ||
+                (isAccount0901992349(identifier) && isAccount0901992349(it.phone))
+        } ?: return null
+        val stored = context.openPrefs(PREF_NAME).getString(offlineVerifierKey(account.phone), null)
+        if (!PasswordVerifier.verify(password, stored)) return null
+        setCurrentSession(context, account)
+        logDebug("UserAccountStore", "validateCredentials: offline sign-in phone=${account.phone}")
+        return account
     }
 
     fun isAccountRegistered(context: PlatformContext, identifier: String): Boolean {
