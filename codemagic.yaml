@@ -108,14 +108,14 @@ workflows:
     max_build_duration: 120
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: ninorent_app_store_connect   # tên API key đã lưu trong Codemagic
+      app_store_connect: NinoTek_ASC   # tên API key đã lưu trong Codemagic (Developer Portal)
     environment:
       xcode: latest
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.ninotek.ninorent
       vars:
-        APP_STORE_APPLE_ID: "0000000000"   # thay bằng Apple ID của app trong App Store Connect
+        APP_STORE_APPLE_ID: "6844520074"   # Apple ID của app NinoRent trên App Store Connect
     scripts:
       - name: Set up local.properties
         script: |
