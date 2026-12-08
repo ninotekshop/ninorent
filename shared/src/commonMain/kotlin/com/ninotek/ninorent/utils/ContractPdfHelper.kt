@@ -219,7 +219,7 @@ private fun drawContract(
     bold("II. BÊN B (BÊN THUÊ):", margin.toFloat(), y)
     y += 13f * scale
     val lesseeName = if (order.lesseeName.isNotBlank()) order.lesseeName else order.customerName
-    val phoneStr = if (order.lesseePhone.isNotBlank()) order.lesseePhone else "090 123 4567"
+    val phoneStr = if (order.lesseePhone.isNotBlank()) order.lesseePhone else "................"
     val addrStr = if (order.lesseeAddress.isNotBlank()) order.lesseeAddress else "123 Lê Lợi, TP. Quy Nhơn, Tỉnh Bình Định"
     val cccdStr = if (order.lesseeIdNumber.isNotBlank()) order.lesseeIdNumber else "012345678901"
     val issueStr = if (order.lesseeIdIssueDate.isNotBlank()) " (Cấp ngày: ${order.lesseeIdIssueDate})" else ""

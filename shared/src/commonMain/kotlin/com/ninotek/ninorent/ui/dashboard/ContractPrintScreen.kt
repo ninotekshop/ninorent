@@ -344,7 +344,7 @@ fun PaperDocumentCard(
             val lesseeName = if (order.lesseeName.isNotBlank()) order.lesseeName else order.customerName
             val cccdStr = if (order.lesseeIdNumber.isNotBlank()) order.lesseeIdNumber else "012345678901"
             val issueStr = if (order.lesseeIdIssueDate.isNotBlank()) " (Cấp ngày: ${order.lesseeIdIssueDate})" else ""
-            val phoneStr = if (order.lesseePhone.isNotBlank()) order.lesseePhone else "090 123 4567"
+            val phoneStr = if (order.lesseePhone.isNotBlank()) order.lesseePhone else "................"
             val addrStr = if (order.lesseeAddress.isNotBlank()) order.lesseeAddress else "123 Lê Lợi, TP. Quy Nhơn, Tỉnh Bình Định"
 
             Column(verticalArrangement = Arrangement.spacedBy((2 * scale).dp)) {

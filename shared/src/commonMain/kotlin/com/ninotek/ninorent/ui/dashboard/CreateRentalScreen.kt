@@ -56,6 +56,7 @@ import com.ninotek.ninorent.model.isStoreConfigured
 import com.ninotek.ninorent.model.loadBankAccountInfoFromPrefs
 import com.ninotek.ninorent.model.saveBankAccountInfoToPrefs
 import com.ninotek.ninorent.model.saveLessorInfoToPrefs
+import com.ninotek.ninorent.utils.AuthValidation
 import com.ninotek.ninorent.utils.SupabaseManager
 import kotlinx.coroutines.launch
 import com.ninotek.ninorent.ui.theme.NinoRentTheme
@@ -460,7 +461,13 @@ fun CreateRentalScreen(
             // Stepper Header: [1] Khách hàng -> [2] Thiết bị & Seri -> [3] Thanh toán & VietQR -> [4] Hợp đồng -> [5] Hoàn tất
             StepperHeader(
                 currentStep = state.currentStep,
-                onStepClick = { step -> state.currentStep = step }
+                onStepClick = { step ->
+                    if (step > 1 && !AuthValidation.isValidLesseePhone(state.lesseePhone)) {
+                        showToast(context, "Vui lòng nhập số điện thoại khách hàng hợp lệ trước khi tiếp tục")
+                    } else {
+                        state.currentStep = step
+                    }
+                }
             )
 
             if (state.scanSuccessMessage != null && state.currentStep == 1) {
@@ -561,7 +568,13 @@ fun CreateRentalScreen(
                             onValueChange = { state.lesseePhone = it },
                             label = { Text("Số điện thoại *") },
                             leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
-                            placeholder = { Text("vd: 0901234567") },
+                            placeholder = { Text("Nhập số điện thoại khách") },
+                            isError = cleanPhone.isNotBlank() && !AuthValidation.isValidLesseePhone(cleanPhone),
+                            supportingText = {
+                                if (cleanPhone.isNotBlank() && !AuthValidation.isValidLesseePhone(cleanPhone)) {
+                                    Text("Số điện thoại không hợp lệ (bắt đầu bằng 0, 10-11 số)")
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             singleLine = true,
@@ -672,7 +685,13 @@ fun CreateRentalScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Button(
-                            onClick = { state.currentStep = 2 },
+                            onClick = {
+                                if (AuthValidation.isValidLesseePhone(state.lesseePhone)) {
+                                    state.currentStep = 2
+                                } else {
+                                    showToast(context, "Vui lòng nhập số điện thoại khách hàng hợp lệ (vd: 0912345678), không được bỏ trống")
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),

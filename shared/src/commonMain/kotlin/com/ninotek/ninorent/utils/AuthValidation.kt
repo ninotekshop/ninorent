@@ -13,6 +13,12 @@ object AuthValidation {
         return cleanPhone.matches(phoneRegex.toRegex())
     }
 
+    /** SĐT khách thuê: phải đúng định dạng và không phải số mẫu trong gợi ý. */
+    fun isValidLesseePhone(phone: String): Boolean {
+        val clean = phone.trim().replace(" ", "").replace("-", "")
+        return isValidPhone(clean) && clean != "0901234567"
+    }
+
     fun isValidPassword(password: String): Boolean {
         return password.length >= 6
     }
