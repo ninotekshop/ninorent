@@ -4,6 +4,9 @@ import com.ninotek.ninorent.platform.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import com.ninotek.ninorent.platform.rememberPhoneDialer
 import com.ninotek.ninorent.platform.showToast
 import androidx.compose.foundation.layout.*
@@ -371,6 +374,62 @@ fun RentalOrderDetailScreen(
                         }
                     }
                 }
+            }
+
+            // Ảnh giấy tờ, chân dung & thiết bị thuê
+            val orderPhotos = listOf(
+                "Mặt trước CCCD" to order.idCardFrontPhotoUri,
+                "Mặt sau CCCD" to order.idCardBackPhotoUri,
+                "Chân dung khách" to order.portraitPhotoUri,
+                "Thiết bị thuê" to order.equipmentPhotoUri
+            ).filter { !it.second.isNullOrBlank() }
+            var zoomPhoto by remember { mutableStateOf<String?>(null) }
+            if (orderPhotos.isNotEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Hình ảnh đính kèm", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        orderPhotos.chunked(2).forEach { rowItems ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                rowItems.forEach { (label, uri) ->
+                                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        AsyncImage(
+                                            model = uri,
+                                            contentDescription = label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(130.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .border(1.dp, Color.LightGray, RoundedCornerShape(10.dp))
+                                                .clickable { zoomPhoto = uri }
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(label, fontSize = 12.sp, color = Color.Gray)
+                                    }
+                                }
+                                if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+            zoomPhoto?.let { uri ->
+                AlertDialog(
+                    onDismissRequest = { zoomPhoto = null },
+                    confirmButton = { TextButton(onClick = { zoomPhoto = null }) { Text("Đóng") } },
+                    text = {
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)
+                        )
+                    }
+                )
             }
 
             // Equipment Info Card
