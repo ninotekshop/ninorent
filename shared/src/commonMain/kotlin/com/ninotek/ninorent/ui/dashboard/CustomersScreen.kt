@@ -1,6 +1,7 @@
 package com.ninotek.ninorent.ui.dashboard
 
 import com.ninotek.ninorent.platform.LocalPlatformContext
+import com.ninotek.ninorent.platform.rememberPhoneDialer
 import com.ninotek.ninorent.platform.showToast
 import com.ninotek.ninorent.platform.rememberCameraCapture
 import com.ninotek.ninorent.platform.rememberGalleryPicker
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninotek.ninorent.model.Customer
@@ -496,6 +498,7 @@ fun CustomersScreen(
     // Customer Detail Dialog
     if (showDetailDialog && selectedCustomer != null) {
         val cust = selectedCustomer!!
+        val dialPhone = rememberPhoneDialer(onError = { showToast(null, "Không mở được trình quay số") })
         AlertDialog(
             onDismissRequest = { showDetailDialog = false },
             icon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = PrimaryOrange, modifier = Modifier.size(36.dp)) },
@@ -503,7 +506,22 @@ fun CustomersScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Phân loại: ${cust.type}", fontWeight = FontWeight.Medium)
-                    Text("Số điện thoại: ${cust.phone}", color = PrimaryOrange, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = cust.phone.isNotBlank()) { dialPhone(cust.phone) }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Rounded.Phone, contentDescription = "Gọi điện", tint = PrimaryOrange, modifier = Modifier.size(18.dp))
+                        Text(
+                            "Số điện thoại: ${cust.phone}",
+                            color = PrimaryOrange,
+                            fontWeight = FontWeight.Bold,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    }
                     if (cust.idNumber.isNotBlank()) {
                         Text("CCCD/Mã số thuế: ${cust.idNumber}", fontWeight = FontWeight.Medium)
                     }

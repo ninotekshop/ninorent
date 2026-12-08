@@ -4,6 +4,8 @@ import com.ninotek.ninorent.platform.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.ninotek.ninorent.platform.rememberPhoneDialer
+import com.ninotek.ninorent.platform.showToast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -251,7 +253,8 @@ fun RentalOrderDetailScreen(
                     HorizontalDivider()
 
                     val nameToShow = if (order.lesseeName.isNotBlank()) order.lesseeName else order.customerName
-                    val phoneToShow = if (order.lesseePhone.isNotBlank()) order.lesseePhone else "090 123 4567"
+                    val phoneToShow = if (order.lesseePhone.isNotBlank()) order.lesseePhone else "Chưa có số điện thoại"
+                    val dialPhone = rememberPhoneDialer(onError = { showToast(null, "Không mở được trình quay số") })
                     val cccdToShow = if (order.lesseeIdNumber.isNotBlank()) order.lesseeIdNumber else "012345678901"
 
                     Text("Bên B (Bên Thuê):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
@@ -259,9 +262,14 @@ fun RentalOrderDetailScreen(
                         Icon(Icons.Rounded.Person, contentDescription = null, tint = PrimaryOrange, modifier = Modifier.size(18.dp))
                         Text(text = nameToShow, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Phone, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
-                        Text(text = phoneToShow, style = MaterialTheme.typography.bodyMedium, color = PrimaryOrange, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.clickable(enabled = order.lesseePhone.isNotBlank()) { dialPhone(order.lesseePhone) }
+                    ) {
+                        Icon(Icons.Rounded.Phone, contentDescription = "Gọi điện", tint = Color.Gray, modifier = Modifier.size(18.dp))
+                        Text(text = phoneToShow, style = MaterialTheme.typography.bodyMedium, color = PrimaryOrange, fontWeight = FontWeight.Bold,
+                            textDecoration = if (order.lesseePhone.isNotBlank()) androidx.compose.ui.text.style.TextDecoration.Underline else null)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Badge, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
