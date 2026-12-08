@@ -68,6 +68,7 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.fragment)
+            implementation(libs.androidx.work.runtime)
             implementation(libs.androidx.biometric)
             implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.androidx.camera.camera2)

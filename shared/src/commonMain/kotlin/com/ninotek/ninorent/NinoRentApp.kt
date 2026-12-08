@@ -52,7 +52,9 @@ import com.ninotek.ninorent.ui.theme.NinoRentTheme
 import com.ninotek.ninorent.ui.theme.PrimaryOrange
 import com.ninotek.ninorent.utils.AccountAuth
 import com.ninotek.ninorent.utils.LocalDataStore
-import com.ninotek.ninorent.utils.NotificationHelper
+import com.ninotek.ninorent.utils.OverdueNotifier
+import com.ninotek.ninorent.platform.RequestNotificationPermission
+import com.ninotek.ninorent.platform.scheduleOverdueChecks
 import com.ninotek.ninorent.utils.PendingSync
 import com.ninotek.ninorent.utils.PhotoSync
 import com.ninotek.ninorent.utils.SyncedIds
@@ -410,18 +412,16 @@ fun NinoRentApp() {
         }
     }
 
-    // Send System Push Notifications for overdue orders
-    LaunchedEffect(ordersList) {
-        val overdueOrders = ordersList.filter { it.status == "Quá hạn" }
-        overdueOrders.forEachIndexed { index, order ->
-            val title = "Cảnh báo đơn thuê quá hạn: ${order.id}"
-            val msg = "${order.id} - ${order.equipmentName} (${order.customerName}) đã quá hạn thanh toán!"
-            NotificationHelper.sendOverdueNotification(
-                context = context,
-                title = title,
-                message = msg,
-                notificationId = 1000 + index
-            )
+    // Thông báo đẩy đơn quá hạn: xin quyền, lưu cửa hàng hiện tại cho tác vụ nền, báo mỗi đơn 1 lần/ngày
+    RequestNotificationPermission()
+    LaunchedEffect(Unit) { scheduleOverdueChecks(context) }
+    LaunchedEffect(ordersList, localLoaded, localStoreId) {
+        if (localLoaded && localStoreId.isNotBlank()) {
+            val snapshot = ordersList
+            withContext(ioDispatcher) {
+                prefs.edit().putString(OverdueNotifier.KEY_STORE_ID, localStoreId).apply()
+                OverdueNotifier.notifyIfNeeded(context, prefs, snapshot)
+            }
         }
     }
 

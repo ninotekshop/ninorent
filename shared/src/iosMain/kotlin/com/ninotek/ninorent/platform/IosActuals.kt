@@ -244,3 +244,13 @@ actual fun printPdf(context: PlatformContext, jobName: String, pdfBytes: ByteArr
 actual fun sharePdf(context: PlatformContext, fileName: String, pdfBytes: ByteArray, chooserTitle: String) {
     iosBridge.sharePdf(fileName, pdfBytes)
 }
+
+
+@androidx.compose.runtime.Composable
+actual fun RequestNotificationPermission() {
+    // iOS: quyền thông báo do IosBridge/UNUserNotificationCenter xử lý khi gửi lần đầu.
+}
+
+actual fun scheduleOverdueChecks(context: PlatformContext) {
+    // iOS: chưa hỗ trợ kiểm tra nền; thông báo được gửi khi mở app.
+}
