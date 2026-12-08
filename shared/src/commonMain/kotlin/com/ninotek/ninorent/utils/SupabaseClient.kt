@@ -20,6 +20,7 @@ import com.ninotek.ninorent.model.defaultLessorInfo
 import com.ninotek.ninorent.model.parseUserRole
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.gotrue.Auth
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
@@ -435,6 +436,7 @@ object SupabaseManager {
             ) {
                 install(Postgrest)
                 install(Auth)
+                install(Storage)
                 defaultSerializer = KotlinXSerializer(Json {
                     ignoreUnknownKeys = true
                     coerceInputValues = true
@@ -584,7 +586,8 @@ object SupabaseManager {
     private suspend fun upsertRemote(table: String, dto: CustomerDto): Boolean {
         val c = client ?: return false
         return try {
-            c.postgrest.from(table).upsert(dto)
+            // Ảnh CCCD: tải file lên Storage, trên cloud chỉ lưu tham chiếu "sb:<đường dẫn>".
+            c.postgrest.from(table).upsert(PhotoSync.prepare(dto))
             SyncedIds.mark(PendingSync.KIND_CUSTOMER, dto.id)
             true
         } catch (e: Exception) {
@@ -608,7 +611,7 @@ object SupabaseManager {
     private suspend fun upsertRemote(table: String, dto: RentalOrderDto): Boolean {
         val c = client ?: return false
         return try {
-            c.postgrest.from(table).upsert(dto)
+            c.postgrest.from(table).upsert(PhotoSync.prepare(dto))
             SyncedIds.mark(PendingSync.KIND_ORDER, dto.id)
             true
         } catch (e: Exception) {
@@ -867,9 +870,7 @@ object SupabaseManager {
                 try {
                     val dto = cust.toDto()
                     val finalDto = if (dto.storeId.isNullOrBlank()) dto.copy(storeId = currentStoreId) else dto
-                    supabaseClient.postgrest
-                        .from("customers")
-                        .upsert(finalDto)
+                    if (!upsertRemote("customers", finalDto)) throw Exception("upsert customers thất bại")
                     customerCount++
                 } catch (e: Exception) {
                     logError("SupabaseManager", "Failed to sync customer ${cust.id}: ${e.message}", e)
@@ -895,9 +896,7 @@ object SupabaseManager {
                 try {
                     val dto = order.toDto()
                     val finalDto = if (dto.storeId.isNullOrBlank()) dto.copy(storeId = currentStoreId) else dto
-                    supabaseClient.postgrest
-                        .from("rental_orders")
-                        .upsert(finalDto)
+                    if (!upsertRemote("rental_orders", finalDto)) throw Exception("upsert rental_orders thất bại")
                     orderCount++
                 } catch (e: Exception) {
                     logError("SupabaseManager", "Failed to sync order ${order.id}: ${e.message}", e)

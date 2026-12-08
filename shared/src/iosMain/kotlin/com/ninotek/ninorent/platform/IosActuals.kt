@@ -18,7 +18,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import platform.Foundation.NSData
+import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDefaults
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.create
+import platform.Foundation.writeToFile
 
 actual abstract class PlatformContext
 
@@ -98,6 +107,24 @@ actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) {
 // ---------------------------------------------------------------- Files / notifications / SMTP
 
 actual fun readUriBytes(context: PlatformContext, uri: String): ByteArray? = iosBridge.readFileBytes(uri)
+
+private fun iosDocumentsDir(): String? =
+    NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull() as? String
+
+actual fun PlatformContext.appContext(): PlatformContext = this
+
+actual fun localPhotoUri(context: PlatformContext, fileName: String): String? {
+    val path = iosDocumentsDir()?.let { "$it/$fileName" } ?: return null
+    return if (NSFileManager.defaultManager.fileExistsAtPath(path)) "file://$path" else null
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun savePhotoFile(context: PlatformContext, fileName: String, bytes: ByteArray): String? {
+    if (bytes.isEmpty()) return null
+    val path = iosDocumentsDir()?.let { "$it/$fileName" } ?: return null
+    val data = bytes.usePinned { pinned -> NSData.create(bytes = pinned.addressOf(0), length = bytes.size.toULong()) }
+    return if (data.writeToFile(path, true)) "file://$path" else null
+}
 
 actual fun postLocalNotification(context: PlatformContext, title: String, message: String, notificationId: Int) {
     iosBridge.postNotification(title, message, notificationId)

@@ -53,6 +53,7 @@ import com.ninotek.ninorent.ui.theme.PrimaryOrange
 import com.ninotek.ninorent.utils.LocalDataStore
 import com.ninotek.ninorent.utils.NotificationHelper
 import com.ninotek.ninorent.utils.PendingSync
+import com.ninotek.ninorent.utils.PhotoSync
 import com.ninotek.ninorent.utils.SyncedIds
 import com.ninotek.ninorent.utils.mergeLocalFirst
 import com.ninotek.ninorent.utils.SupabaseManager
@@ -101,6 +102,7 @@ fun NinoRentApp() {
     val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.openPrefs("ninorent_prefs").also { PendingSync.init(it) } }
+    remember { PhotoSync.init(context) }
     val hasCompletedOnboarding = remember { prefs.getBoolean("has_completed_onboarding", false) }
     val hasClearedDemoData = remember { prefs.getBoolean("hasClearedDemoData", false) }
     val activeSession = remember { UserAccountStore.getCurrentSession(context) }
@@ -310,6 +312,16 @@ fun NinoRentApp() {
                     }
                     if (cloudUnreachable) {
                         showToast(context, "Đang offline: dữ liệu được lưu trên máy và sẽ tự đồng bộ khi có mạng")
+                    }
+                }
+
+                // 3b. Ảnh CCCD chỉ có tham chiếu cloud (vd. sau khi cài lại app): tải về máy, không chặn hiển thị danh sách
+                val photoCusts = PhotoSync.resolveCustomers(mergedCusts.merged)
+                val photoOrders = PhotoSync.resolveOrders(mergedOrders.merged)
+                if (photoCusts.isNotEmpty() || photoOrders.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        customersList = PhotoSync.applyCustomers(customersList, photoCusts)
+                        ordersList = PhotoSync.applyOrders(ordersList, photoOrders)
                     }
                 }
 

@@ -68,3 +68,18 @@ actual fun readUriBytes(context: PlatformContext, uri: String): ByteArray? = try
 }
 
 actual val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+actual fun PlatformContext.appContext(): PlatformContext = applicationContext
+
+actual fun localPhotoUri(context: PlatformContext, fileName: String): String? {
+    val file = java.io.File(context.filesDir, fileName)
+    return if (file.exists() && file.length() > 0L) file.toURI().toString() else null
+}
+
+actual fun savePhotoFile(context: PlatformContext, fileName: String, bytes: ByteArray): String? = try {
+    val file = java.io.File(context.filesDir, fileName)
+    java.io.FileOutputStream(file).use { it.write(bytes) }
+    file.toURI().toString()
+} catch (_: Exception) {
+    null
+}

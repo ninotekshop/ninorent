@@ -61,6 +61,7 @@ kotlin {
 
             implementation(libs.supabase.postgrest)
             implementation(libs.supabase.gotrue)
+            implementation(libs.supabase.storage)
         }
 
         androidMain.dependencies {
