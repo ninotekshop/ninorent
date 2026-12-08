@@ -39,9 +39,11 @@ workflows:
       # BƯỚC 2: Uncomment 2 dòng bên dưới và thay 'ninorent_keystore_reference' bằng tên file bạn vừa đặt.
       android_signing:
         - ninotek_upload_keystore
-      
-      # BƯỚC 3: Lên Codemagic UI -> Environment variables để thêm biến môi trường GPLAY_CREDENTIALS.
-      # Biến này chứa nội dung file JSON của Google Play Service Account để cho phép Codemagic tự động upload.
+
+      # Nhóm biến dùng chung của team Codemagic (Settings -> Global variables and secrets),
+      # chứa GCP_SERVICE_ACCOUNT_CREDENTIALS = JSON của service account Google Play.
+      groups:
+        - google_play
       vars:
         PACKAGE_NAME: "com.ninotek.ninorent"
     scripts:
@@ -59,7 +61,7 @@ workflows:
         recipients:
           - admin@ninotek.vn
       google_play:
-        credentials: $GPLAY_CREDENTIALS
+        credentials: $GCP_SERVICE_ACCOUNT_CREDENTIALS
         track: internal # Các lựa chọn: internal, alpha, beta, production
         submit_as_draft: true
 
