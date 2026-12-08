@@ -132,6 +132,11 @@ workflows:
           cd iosApp
           LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID")
           agvtool new-version -all $(($LATEST + 1))
+      - name: Compile Kotlin iOS (chẩn đoán lỗi)
+        script: |
+          chmod +x gradlew
+          ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace --console=plain 2>&1 | tail -150
+          exit ${PIPESTATUS[0]}
       - name: Build ipa
         script: |
           chmod +x gradlew
