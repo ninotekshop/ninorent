@@ -239,6 +239,8 @@ data class RentalOrderContractJson(
     val collateral_cash_amount: String = "0",
     val id_card_front_photo_uri: String? = null,
     val id_card_back_photo_uri: String? = null,
+    val portrait_photo_uri: String? = null,
+    val equipment_photo_uri: String? = null,
     val contract_location: String = "Quy Nhơn",
     val contract_date: String = "",
     val date_range: String = ""
@@ -293,6 +295,8 @@ fun RentalOrder.toDto(): RentalOrderDto {
         collateral_cash_amount = collateralCashAmount,
         id_card_front_photo_uri = idCardFrontPhotoUri,
         id_card_back_photo_uri = idCardBackPhotoUri,
+        portrait_photo_uri = portraitPhotoUri,
+        equipment_photo_uri = equipmentPhotoUri,
         contract_location = contractLocation,
         contract_date = contractDate,
         date_range = dateRange
@@ -372,6 +376,8 @@ fun RentalOrderDto.toDomain(): RentalOrder {
         collateralCashAmount = contractObj.collateral_cash_amount,
         idCardFrontPhotoUri = contractObj.id_card_front_photo_uri,
         idCardBackPhotoUri = contractObj.id_card_back_photo_uri,
+        portraitPhotoUri = contractObj.portrait_photo_uri,
+        equipmentPhotoUri = contractObj.equipment_photo_uri,
         contractLocation = contractObj.contract_location,
         contractDate = contractObj.contract_date,
         storeId = storeId ?: ""

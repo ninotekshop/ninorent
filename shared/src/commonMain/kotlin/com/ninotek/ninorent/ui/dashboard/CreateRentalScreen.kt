@@ -374,6 +374,23 @@ fun CreateRentalScreen(
         state.idCardBackPhotoUri = photo.uri
     }
 
+    val portraitPhotoLauncher = rememberGalleryPicker("portrait_gal") { photo ->
+        state.portraitPhotoUri = photo.uri
+        state.portraitPhotoBitmap = null
+    }
+    val portraitCameraLauncher = rememberCameraCapture("portrait") { photo ->
+        state.portraitPhotoBitmap = photo.preview
+        state.portraitPhotoUri = photo.uri
+    }
+    val equipmentPhotoLauncher = rememberGalleryPicker("equipment_gal") { photo ->
+        state.equipmentPhotoUri = photo.uri
+        state.equipmentPhotoBitmap = null
+    }
+    val equipmentCameraLauncher = rememberCameraCapture("equipment") { photo ->
+        state.equipmentPhotoBitmap = photo.preview
+        state.equipmentPhotoUri = photo.uri
+    }
+
     val equipmentNameCombined = state.cartItems.joinToString(" + ") { it.equipmentName }.ifEmpty { "Sony Alpha A7C" }
     val serialNumberCombined = state.cartItems.joinToString(", ") { it.serialNumber }.ifEmpty { "SN-2026-NINO88" }
 
@@ -381,7 +398,8 @@ fun CreateRentalScreen(
         state.generatedOrderId, equipmentNameCombined, serialNumberCombined, state.startDate, state.startTime, state.endDate, state.endTime, state.rentalDays,
         netTotalFormatted, state.lesseeName, state.lesseePhone, state.lesseeAddress, state.lesseeIdNumber, state.lesseeIdIssueDate,
         state.advancePaymentAmount, state.collateralCccd, state.collateralGplx, state.hasCollateralAsset, state.collateralAssetDescription,
-        state.hasCollateralCash, state.collateralCashAmount, state.contractLocation, state.contractDate, lessorInfo, bankAccountInfo, discountFormatted, grossTotalFormatted, state.cartItems.toList()
+        state.hasCollateralCash, state.collateralCashAmount, state.contractLocation, state.contractDate, lessorInfo, bankAccountInfo, discountFormatted, grossTotalFormatted, state.cartItems.toList(),
+        state.idCardFrontPhotoUri, state.idCardBackPhotoUri, state.portraitPhotoUri, state.equipmentPhotoUri
     ) {
         val displayDays = if (state.rentalDays % 1.0 == 0.0) "${state.rentalDays.toInt()}" else "${state.rentalDays}"
         RentalOrder(
@@ -414,6 +432,8 @@ fun CreateRentalScreen(
             collateralCashAmount = if (state.hasCollateralCash) formatCurrencyAmount(state.collateralCashAmount) else "0",
             idCardFrontPhotoUri = state.idCardFrontPhotoUri,
             idCardBackPhotoUri = state.idCardBackPhotoUri,
+            portraitPhotoUri = state.portraitPhotoUri,
+            equipmentPhotoUri = state.equipmentPhotoUri,
             contractLocation = state.contractLocation,
             contractDate = state.contractDate
         )
@@ -677,6 +697,41 @@ fun CreateRentalScreen(
                                 onClearPhoto = {
                                     state.idCardBackPhotoUri = null
                                     state.idCardBackPhotoBitmap = null
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Text("3. Ảnh chân dung khách & thiết bị thuê", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            IdCardPhotoPickerBox(
+                                title = "Chân dung khách thuê",
+                                photoUri = state.portraitPhotoUri,
+                                photoBitmap = state.portraitPhotoBitmap,
+                                onPickPhotoFromGallery = { portraitPhotoLauncher() },
+                                onTakePhotoFromCamera = { portraitCameraLauncher() },
+                                onRetakePhoto = { portraitCameraLauncher() },
+                                onClearPhoto = {
+                                    state.portraitPhotoUri = null
+                                    state.portraitPhotoBitmap = null
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            IdCardPhotoPickerBox(
+                                title = "Thiết bị thuê",
+                                photoUri = state.equipmentPhotoUri,
+                                photoBitmap = state.equipmentPhotoBitmap,
+                                onPickPhotoFromGallery = { equipmentPhotoLauncher() },
+                                onTakePhotoFromCamera = { equipmentCameraLauncher() },
+                                onRetakePhoto = { equipmentCameraLauncher() },
+                                onClearPhoto = {
+                                    state.equipmentPhotoUri = null
+                                    state.equipmentPhotoBitmap = null
                                 },
                                 modifier = Modifier.weight(1f)
                             )

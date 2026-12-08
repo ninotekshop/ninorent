@@ -93,10 +93,13 @@ object PhotoSync {
         } catch (e: Exception) {
             return dto
         }
-        if (contract.id_card_front_photo_uri.isNullOrBlank() && contract.id_card_back_photo_uri.isNullOrBlank()) return dto
+        if (contract.id_card_front_photo_uri.isNullOrBlank() && contract.id_card_back_photo_uri.isNullOrBlank() &&
+            contract.portrait_photo_uri.isNullOrBlank() && contract.equipment_photo_uri.isNullOrBlank()) return dto
         val updated = contract.copy(
             id_card_front_photo_uri = toCloudRef(contract.id_card_front_photo_uri, store),
-            id_card_back_photo_uri = toCloudRef(contract.id_card_back_photo_uri, store)
+            id_card_back_photo_uri = toCloudRef(contract.id_card_back_photo_uri, store),
+            portrait_photo_uri = toCloudRef(contract.portrait_photo_uri, store),
+            equipment_photo_uri = toCloudRef(contract.equipment_photo_uri, store)
         )
         return dto.copy(contract_json = json.encodeToString(updated))
     }
@@ -142,11 +145,13 @@ object PhotoSync {
     suspend fun resolveOrders(list: List<RentalOrder>): Map<String, RentalOrder> {
         val out = HashMap<String, RentalOrder>()
         for (o in list) {
-            if (!isRef(o.idCardFrontPhotoUri) && !isRef(o.idCardBackPhotoUri)) continue
+            if (!isRef(o.idCardFrontPhotoUri) && !isRef(o.idCardBackPhotoUri) && !isRef(o.portraitPhotoUri) && !isRef(o.equipmentPhotoUri)) continue
             val front = toLocalUri(o.idCardFrontPhotoUri)
             val back = toLocalUri(o.idCardBackPhotoUri)
-            if (front != o.idCardFrontPhotoUri || back != o.idCardBackPhotoUri) {
-                out[o.id] = o.copy(idCardFrontPhotoUri = front, idCardBackPhotoUri = back)
+            val portrait = toLocalUri(o.portraitPhotoUri)
+            val equip = toLocalUri(o.equipmentPhotoUri)
+            if (front != o.idCardFrontPhotoUri || back != o.idCardBackPhotoUri || portrait != o.portraitPhotoUri || equip != o.equipmentPhotoUri) {
+                out[o.id] = o.copy(idCardFrontPhotoUri = front, idCardBackPhotoUri = back, portraitPhotoUri = portrait, equipmentPhotoUri = equip)
             }
         }
         return out
@@ -167,7 +172,9 @@ object PhotoSync {
             val r = resolved[cur.id] ?: return@map cur
             cur.copy(
                 idCardFrontPhotoUri = if (isRef(cur.idCardFrontPhotoUri)) r.idCardFrontPhotoUri else cur.idCardFrontPhotoUri,
-                idCardBackPhotoUri = if (isRef(cur.idCardBackPhotoUri)) r.idCardBackPhotoUri else cur.idCardBackPhotoUri
+                idCardBackPhotoUri = if (isRef(cur.idCardBackPhotoUri)) r.idCardBackPhotoUri else cur.idCardBackPhotoUri,
+                portraitPhotoUri = if (isRef(cur.portraitPhotoUri)) r.portraitPhotoUri else cur.portraitPhotoUri,
+                equipmentPhotoUri = if (isRef(cur.equipmentPhotoUri)) r.equipmentPhotoUri else cur.equipmentPhotoUri
             )
         }
 }

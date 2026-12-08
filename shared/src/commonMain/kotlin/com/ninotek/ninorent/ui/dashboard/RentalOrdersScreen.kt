@@ -224,6 +224,8 @@ fun RentalOrdersScreen(
                     rentalState.lesseeIdIssueDate = baseOrder.lesseeIdIssueDate
                     rentalState.idCardFrontPhotoUri = baseOrder.idCardFrontPhotoUri
                     rentalState.idCardBackPhotoUri = baseOrder.idCardBackPhotoUri
+                    rentalState.portraitPhotoUri = baseOrder.portraitPhotoUri
+                    rentalState.equipmentPhotoUri = baseOrder.equipmentPhotoUri
 
                     // prefill cart items
                     rentalState.cartItems.clear()

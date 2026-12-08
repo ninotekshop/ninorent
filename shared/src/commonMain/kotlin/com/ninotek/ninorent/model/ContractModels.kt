@@ -273,6 +273,8 @@ data class ContractInfo(
 
     val idCardFrontPhotoUri: String? = null,
     val idCardBackPhotoUri: String? = null,
+    val portraitPhotoUri: String? = null,
+    val equipmentPhotoUri: String? = null,
 
     val contractLocation: String = "Quy Nhơn",
     val contractDate: String = ""
@@ -316,6 +318,8 @@ data class RentalOrder(
 
     val idCardFrontPhotoUri: String? = null,
     val idCardBackPhotoUri: String? = null,
+    val portraitPhotoUri: String? = null,
+    val equipmentPhotoUri: String? = null,
 
     val contractLocation: String = "Quy Nhơn",
     val contractDate: String = "",
@@ -368,6 +372,10 @@ class CreateRentalOrderState(
     var idCardFrontPhotoBitmap by mutableStateOf<ImageBitmap?>(null)
     var idCardBackPhotoUri by mutableStateOf<String?>(null)
     var idCardBackPhotoBitmap by mutableStateOf<ImageBitmap?>(null)
+    var portraitPhotoUri by mutableStateOf<String?>(null)
+    var portraitPhotoBitmap by mutableStateOf<ImageBitmap?>(null)
+    var equipmentPhotoUri by mutableStateOf<String?>(null)
+    var equipmentPhotoBitmap by mutableStateOf<ImageBitmap?>(null)
     var showQrScannerDialog by mutableStateOf(false)
     var scanSuccessMessage by mutableStateOf<String?>(null)
 
@@ -440,6 +448,10 @@ class CreateRentalOrderState(
         idCardFrontPhotoBitmap = null
         idCardBackPhotoUri = null
         idCardBackPhotoBitmap = null
+        portraitPhotoUri = null
+        portraitPhotoBitmap = null
+        equipmentPhotoUri = null
+        equipmentPhotoBitmap = null
         showQrScannerDialog = false
         scanSuccessMessage = null
 
