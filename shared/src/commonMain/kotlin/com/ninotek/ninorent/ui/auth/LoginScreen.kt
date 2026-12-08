@@ -405,7 +405,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Chạm vào cảm biến vân tay trên thiết bị để hoàn tất đăng nhập nhanh vào NinoRent.",
+                            text = "Chưa xác thực được vân tay. Hãy thử lại hoặc đăng nhập bằng mật khẩu.",
                             textAlign = TextAlign.Center,
                             fontSize = 13.sp,
                             color = Color.Gray
@@ -416,21 +416,12 @@ fun LoginScreen(
                     Button(
                         onClick = {
                             showBiometricAuthDialog = false
-                            val bioAcc = UserAccountStore.getBiometricAccount(context)
-                            if (bioAcc != null) {
-                                if (UserAccountStore.resumeBiometricSession(context, bioAcc)) {
-                                    onLoginSuccess()
-                                } else {
-                                    showToast(context, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập bằng mật khẩu một lần để dùng lại vân tay.", long = true)
-                                }
-                            } else {
-                                showToast(context, "Chưa có tài khoản nào bật đăng nhập vân tay.")
-                            }
+                            launchBiometricPrompt()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("Xác thực thành công", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Thử lại", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {

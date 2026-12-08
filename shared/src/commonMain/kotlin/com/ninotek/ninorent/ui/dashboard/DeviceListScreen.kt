@@ -820,14 +820,20 @@ fun DeviceListScreen(
                 )
 
                 Button(
-                    onClick = {
-                        val daysInt = rentalDays.toIntOrNull() ?: 1
+                    onClick = quickRent@{
+                        if (!com.ninotek.ninorent.utils.AuthValidation.isValidLesseePhone(customerPhone)) {
+                            com.ninotek.ninorent.platform.showToast(null, "Vui lòng nhập số điện thoại khách hợp lệ")
+                            return@quickRent
+                        }
+                        val daysInt = (rentalDays.toIntOrNull() ?: 1).coerceAtLeast(1)
+                        val nowMs = com.ninotek.ninorent.platform.currentTimeMillis()
+                        val endMs = nowMs + daysInt * 24L * 3_600_000L
                         val unitPrice = equipment.pricePerDay.filter { it.isDigit() }.toLongOrNull() ?: 2000000L
                         val calcPrice = formatCurrencyAmount(daysInt * unitPrice)
                         val newOrder = RentalOrder(
-                            id = "#DH00${(10..99).random()}",
+                            id = "",
                             equipmentName = equipment.name,
-                            dateRange = "10/09 - ${10 + daysInt}/09/2026 ($daysInt ngày)",
+                            dateRange = "${com.ninotek.ninorent.platform.formatTime(nowMs)} ${com.ninotek.ninorent.platform.formatDate(nowMs)} - ${com.ninotek.ninorent.platform.formatTime(endMs)} ${com.ninotek.ninorent.platform.formatDate(endMs)} ($daysInt ngày)",
                             price = calcPrice,
                             netTotal = calcPrice,
                             status = "Đang thuê",
@@ -835,8 +841,8 @@ fun DeviceListScreen(
                             lesseeName = customerName,
                             lesseePhone = customerPhone,
                             lesseeIdNumber = lesseeIdNumber,
-                            lesseeAddress = matchedCustomerAddress.ifBlank { "123 Lê Lợi, TP. Quy Nhơn, Gia Lai" },
-                            contractDate = "10/09/2026"
+                            lesseeAddress = matchedCustomerAddress,
+                            contractDate = com.ninotek.ninorent.platform.formatDate(nowMs)
                         )
                         onCreateOrder(newOrder)
                         showQuickRentalSheet = false

@@ -53,6 +53,7 @@ import com.ninotek.ninorent.ui.theme.PrimaryOrange
 import com.ninotek.ninorent.utils.AccountAuth
 import com.ninotek.ninorent.utils.LocalDataStore
 import com.ninotek.ninorent.utils.NewOrderNotifier
+import com.ninotek.ninorent.utils.nextOrderId
 import com.ninotek.ninorent.utils.OverdueNotifier
 import com.ninotek.ninorent.platform.RequestNotificationPermission
 import com.ninotek.ninorent.platform.scheduleOverdueChecks
@@ -413,6 +414,13 @@ fun NinoRentApp() {
         }
     }
 
+    // Cấp mã đơn kế tiếp (không trùng) cho đơn sắp tạo
+    LaunchedEffect(ordersList, createRentalOrderState.currentStep, createRentalOrderState.orderSaved) {
+        if (!createRentalOrderState.orderSaved && createRentalOrderState.currentStep == 1) {
+            createRentalOrderState.generatedOrderId = nextOrderId(ordersList)
+        }
+    }
+
     // Thông báo đẩy đơn quá hạn: xin quyền, lưu cửa hàng hiện tại cho tác vụ nền, báo mỗi đơn 1 lần/ngày
     RequestNotificationPermission()
     LaunchedEffect(Unit) { scheduleOverdueChecks(context) }
@@ -518,7 +526,11 @@ fun NinoRentApp() {
                     }
                 ) { innerPadding ->
                     val innerModifier = Modifier.padding(innerPadding)
-                    val handleCreateOrder: (RentalOrder) -> Unit = { newOrder ->
+                    val handleCreateOrder: (RentalOrder) -> Unit = { incoming ->
+                        // Mã đơn trống hoặc trùng đơn đã có → cấp mã mới để không ghi đè đơn cũ
+                        val newOrder = if (incoming.id.isBlank() || ordersList.any { it.id == incoming.id }) {
+                            incoming.copy(id = nextOrderId(ordersList))
+                        } else incoming
                         ordersList = listOf(newOrder) + ordersList
                         NewOrderNotifier.markKnown(prefs, localStoreId, newOrder.id)
                         devicesList = devicesList.map {

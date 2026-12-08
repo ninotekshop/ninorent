@@ -456,10 +456,10 @@ fun CustomersScreen(
                                 id = randomUuid(),
                                 name = name,
                                 phone = phone,
-                                address = address.ifBlank { "TP. Quy Nhơn, Bình Định" },
+                                address = address,
                                 type = type,
-                                email = email.ifBlank { "contact@example.com" },
-                                idNumber = idNumber.ifBlank { "012345678901" },
+                                email = email,
+                                idNumber = idNumber,
                                 idCardFrontPhotoUri = frontPhotoUri,
                                 idCardBackPhotoUri = backPhotoUri
                             )
