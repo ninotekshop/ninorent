@@ -284,7 +284,9 @@ fun NinoRentApp() {
                                 name = remoteSettings.lessor_company.ifBlank { defaultLessorInfo.name },
                                 address = remoteSettings.lessor_address.ifBlank { defaultLessorInfo.address },
                                 representative = remoteSettings.lessor_representative.ifBlank { defaultLessorInfo.representative },
-                                phone = remoteSettings.lessor_phone.ifBlank { defaultLessorInfo.phone }
+                                phone = remoteSettings.lessor_phone.ifBlank { defaultLessorInfo.phone },
+                                // Logo chỉ lưu trên máy (chưa đồng bộ cloud): giữ lại, không để đồng bộ xóa mất logo.
+                                logoUri = lessorInfo.logoUri
                             )
                             val newBankInfo = BankAccountInfo(
                                 bankName = remoteSettings.bank_name.ifBlank { defaultBankAccountInfo.bankName },

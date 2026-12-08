@@ -21,6 +21,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -237,22 +239,32 @@ fun PaperDocumentCard(
             ) {
                 // Left Header: NINOTEK Brand
                 Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PrecisionManufacturing,
-                            contentDescription = null,
-                            tint = PrimaryOrange,
-                            modifier = Modifier.size((22 * scale).dp)
+                    if (!lessorInfo.logoUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = lessorInfo.logoUri,
+                            contentDescription = "Logo cửa hàng",
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart,
+                            modifier = Modifier.height((36 * scale).dp).widthIn(max = (110 * scale).dp)
                         )
-                        Text(
-                            text = "NINOTEK",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = scaledSp(16f),
-                            color = PrimaryOrange
-                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PrecisionManufacturing,
+                                contentDescription = null,
+                                tint = PrimaryOrange,
+                                modifier = Modifier.size((22 * scale).dp)
+                            )
+                            Text(
+                                text = "NINOTEK",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = scaledSp(16f),
+                                color = PrimaryOrange
+                            )
+                        }
                     }
                     Text(
                         text = lName,
