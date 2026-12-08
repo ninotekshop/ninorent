@@ -246,6 +246,11 @@ fun NinoRentApp() {
                 val remoteEquips = equipsDeferred.await()
                 val remoteOrders = ordersDeferred.await()
                 val remoteSettings = settingsDeferred.await()
+                // Logo cửa hàng trên cloud (sb:...) → tải về máy nếu máy chưa có
+                val remoteLogoLocal = remoteSettings?.lessor_logo_uri
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { PhotoSync.toLocalUri(it) }
+                    ?.takeIf { !PhotoSync.isRef(it) }
 
                 val cloudUnreachable = remoteCusts == null && remoteEquips == null && remoteOrders == null
                 val hasRemoteData = !remoteCusts.isNullOrEmpty() ||
@@ -285,8 +290,8 @@ fun NinoRentApp() {
                                 address = remoteSettings.lessor_address.ifBlank { defaultLessorInfo.address },
                                 representative = remoteSettings.lessor_representative.ifBlank { defaultLessorInfo.representative },
                                 phone = remoteSettings.lessor_phone.ifBlank { defaultLessorInfo.phone },
-                                // Logo chỉ lưu trên máy (chưa đồng bộ cloud): giữ lại, không để đồng bộ xóa mất logo.
-                                logoUri = lessorInfo.logoUri
+                                // Ưu tiên logo đang có trên máy; máy mới/cài lại thì lấy logo tải từ cloud.
+                                logoUri = lessorInfo.logoUri?.takeIf { it.isNotBlank() } ?: remoteLogoLocal
                             )
                             val newBankInfo = BankAccountInfo(
                                 bankName = remoteSettings.bank_name.ifBlank { defaultBankAccountInfo.bankName },

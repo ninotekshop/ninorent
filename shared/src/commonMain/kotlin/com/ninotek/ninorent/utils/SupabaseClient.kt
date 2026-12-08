@@ -389,6 +389,8 @@ data class StoreSettingsDto(
     val bank_name: String = "",
     val bank_account_number: String = "",
     val bank_account_holder: String = "",
+    /** Tham chiếu `sb:<store_id>/<file>` tới logo trên Storage; "" = đã xóa; null = không gửi (giữ nguyên trên cloud). */
+    val lessor_logo_uri: String? = null,
     @SerialName("store_id") val storeId: String? = null,
     @SerialName("created_at") val createdAt: String? = null
 )
@@ -787,8 +789,21 @@ object SupabaseManager {
         }
     }
 
+    /** Logo → giá trị ghi lên cloud: tải lên Storage rồi trả `sb:` ref; null nếu lỗi (offline) để không ghi đè gì. */
+    private suspend fun logoCloudValue(logoUri: String?): String? {
+        if (logoUri.isNullOrBlank()) return ""
+        val store = currentStoreId ?: return null
+        return try {
+            PhotoSync.toCloudRef(logoUri, store)
+        } catch (e: Exception) {
+            logError("SupabaseManager", "Không tải được logo lên Storage: ${e.message}", e)
+            null
+        }
+    }
+
     suspend fun upsertStoreSettings(lessorInfo: LessorInfo, bankAccountInfo: BankAccountInfo): Boolean {
         val settingsToPush = StoreSettingsDto(
+            lessor_logo_uri = logoCloudValue(lessorInfo.logoUri),
             id = "default_settings",
             lessor_company = lessorInfo.name,
             lessor_representative = lessorInfo.representative,
@@ -856,6 +871,7 @@ object SupabaseManager {
 
             var storeSettingsSynced = false
             val storeSettingsToPush = StoreSettingsDto(
+                lessor_logo_uri = if (lessorInfo != null) logoCloudValue(lessorInfo.logoUri) else null,
                 id = "default_settings",
                 lessor_company = lessorInfo?.name ?: defaultLessorInfo.name,
                 lessor_representative = lessorInfo?.representative ?: defaultLessorInfo.representative,
