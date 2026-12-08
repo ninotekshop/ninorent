@@ -291,7 +291,8 @@ object UserAccountStore {
             }
             is SignInOutcome.InvalidCredentials -> null
             is SignInOutcome.NetworkError -> {
-                lastLoginError = "Không có kết nối tới máy chủ. Vui lòng kiểm tra mạng rồi đăng nhập lại."
+                lastLoginError = "Không có kết nối tới máy chủ. Vui lòng kiểm tra mạng rồi đăng nhập lại." +
+                    (outcome.message.takeIf { it.isNotBlank() }?.let { " [${it.take(160)}]" } ?: "")
                 null
             }
         }

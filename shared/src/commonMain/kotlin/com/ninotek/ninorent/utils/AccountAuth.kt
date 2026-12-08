@@ -137,7 +137,7 @@ object AccountAuth {
                 SignInOutcome.InvalidCredentials
             } else {
                 logError("AccountAuth", "signIn failed: $msg", e)
-                SignInOutcome.NetworkError(msg)
+                SignInOutcome.NetworkError("${e::class.simpleName}: $msg")
             }
         }
     }
