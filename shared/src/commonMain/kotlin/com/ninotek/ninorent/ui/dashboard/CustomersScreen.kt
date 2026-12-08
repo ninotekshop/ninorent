@@ -57,11 +57,13 @@ fun CustomersScreen(
     customerList: List<Customer> = defaultCustomersList,
     onAddCustomer: (Customer) -> Unit = {},
     onDeleteCustomer: (Customer) -> Unit = {},
+    onUpdateCustomer: (Customer) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Tất cả") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingCustomer by remember { mutableStateOf<Customer?>(null) }
     var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
     var showDetailDialog by remember { mutableStateOf(false) }
     var customerToDelete by remember { mutableStateOf<Customer?>(null) }
@@ -259,15 +261,12 @@ fun CustomersScreen(
                                 }
                             }
                             IconButton(
-                                onClick = {
-                                    customerToDelete = customer
-                                    showDeleteConfirmDialog = true
-                                }
+                                onClick = { editingCustomer = customer }
                             ) {
                                 Icon(
-                                    Icons.Rounded.Delete,
-                                    contentDescription = "Xóa khách hàng",
-                                    tint = Color.Red.copy(alpha = 0.8f)
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Sửa thông tin khách hàng",
+                                    tint = PrimaryOrange
                                 )
                             }
                         }
@@ -278,18 +277,19 @@ fun CustomersScreen(
     }
 
     // Add Customer Dialog ("Thêm khách hàng")
-    if (showAddDialog) {
-        var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        var address by remember { mutableStateOf("") }
-        var type by remember { mutableStateOf("Cá nhân") }
-        var email by remember { mutableStateOf("") }
-        var idNumber by remember { mutableStateOf("") }
+    if (showAddDialog || editingCustomer != null) {
+        val editing = editingCustomer
+        var name by remember(editing?.id) { mutableStateOf(editing?.name ?: "") }
+        var phone by remember(editing?.id) { mutableStateOf(editing?.phone ?: "") }
+        var address by remember(editing?.id) { mutableStateOf(editing?.address ?: "") }
+        var type by remember(editing?.id) { mutableStateOf(editing?.type ?: "Cá nhân") }
+        var email by remember(editing?.id) { mutableStateOf(editing?.email ?: "") }
+        var idNumber by remember(editing?.id) { mutableStateOf(editing?.idNumber ?: "") }
         var showQrScannerDialog by remember { mutableStateOf(false) }
 
-        var frontPhotoUri by remember { mutableStateOf<String?>(null) }
+        var frontPhotoUri by remember(editing?.id) { mutableStateOf<String?>(editing?.idCardFrontPhotoUri) }
         var frontPhotoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-        var backPhotoUri by remember { mutableStateOf<String?>(null) }
+        var backPhotoUri by remember(editing?.id) { mutableStateOf<String?>(editing?.idCardBackPhotoUri) }
         var backPhotoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
         val context = LocalPlatformContext.current
@@ -313,8 +313,8 @@ fun CustomersScreen(
         }
 
         AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("Thêm khách hàng mới", fontWeight = FontWeight.Bold) },
+            onDismissRequest = { showAddDialog = false; editingCustomer = null },
+            title = { Text(if (editing != null) "Sửa thông tin khách hàng" else "Thêm khách hàng mới", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Loại khách hàng:", fontWeight = FontWeight.Medium, fontSize = 13.sp)
@@ -463,17 +463,33 @@ fun CustomersScreen(
                                 idCardFrontPhotoUri = frontPhotoUri,
                                 idCardBackPhotoUri = backPhotoUri
                             )
-                            onAddCustomer(newCust)
+                            if (editing != null) {
+                                onUpdateCustomer(
+                                    editing.copy(
+                                        name = name,
+                                        phone = phone,
+                                        address = address.ifBlank { editing.address },
+                                        type = type,
+                                        email = email.ifBlank { editing.email },
+                                        idNumber = idNumber.ifBlank { editing.idNumber },
+                                        idCardFrontPhotoUri = frontPhotoUri,
+                                        idCardBackPhotoUri = backPhotoUri
+                                    )
+                                )
+                            } else {
+                                onAddCustomer(newCust)
+                            }
                             showAddDialog = false
+                            editingCustomer = null
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange)
                 ) {
-                    Text("Lưu khách hàng")
+                    Text(if (editing != null) "Lưu thay đổi" else "Lưu khách hàng")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
+                TextButton(onClick = { showAddDialog = false; editingCustomer = null }) {
                     Text("Hủy")
                 }
             }

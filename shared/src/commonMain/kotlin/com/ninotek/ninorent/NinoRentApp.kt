@@ -697,6 +697,10 @@ fun NinoRentApp() {
                                 customersList = listOf(newCust) + customersList
                                 scope.launch(ioDispatcher) { SupabaseManager.insertCustomer(newCust) }
                             },
+                            onUpdateCustomer = { updated ->
+                                customersList = customersList.map { if (it.id == updated.id) updated else it }
+                                scope.launch(ioDispatcher) { SupabaseManager.insertCustomer(updated) }
+                            },
                             onDeleteCustomer = { custToDelete ->
                                 customersList = customersList.filter { it.id != custToDelete.id }
                                 scope.launch(ioDispatcher) { SupabaseManager.deleteCustomer(custToDelete.id) }
