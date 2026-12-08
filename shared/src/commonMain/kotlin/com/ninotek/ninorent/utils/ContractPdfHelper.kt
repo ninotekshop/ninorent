@@ -243,10 +243,10 @@ private fun drawContract(
     val tableRight = (pageWidth - margin).toFloat()
     val tableWidth = tableRight - tableLeft
 
-    val colStt = 30f * scale
-    val colName = 175f * scale
-    val colQty = 45f * scale
-    val colTime = 145f * scale
+    val colStt = 28f * scale
+    val colName = 150f * scale
+    val colQty = 42f * scale
+    val colTime = 175f * scale
     val colPrice = tableWidth - (colStt + colName + colQty + colTime)
     val colWidths = floatArrayOf(colStt, colName, colQty, colTime, colPrice)
 
@@ -279,19 +279,45 @@ private fun drawContract(
     val formattedDuration = formatRentalDuration(order.dateRange)
     val finalTotalPrice = if (order.netTotal.isNotBlank()) formatCurrencyAmount(order.netTotal) else formatCurrencyAmount(order.price)
 
-    items.forEachIndexed { index, item ->
-        val rowHeight = 20f * scale
-        page.drawRect(tableLeft, y, tableRight, y + rowHeight, strokeWidth = lineWidth)
+    // Ngắt dòng theo số ký tự ước lượng (không có đo chữ), tối đa 3 dòng.
+    fun wrapCell(t: String, width: Float): List<String> {
+        val maxChars = ((width - 8f * scale) / (textSize * 0.5f)).toInt().coerceAtLeast(8)
+        val lines = mutableListOf<String>()
+        var cur = ""
+        for (word in t.split(" ")) {
+            val candidate = if (cur.isEmpty()) word else "$cur $word"
+            if (candidate.length <= maxChars || cur.isEmpty()) cur = candidate else { lines.add(cur); cur = word }
+        }
+        if (cur.isNotEmpty()) lines.add(cur)
+        return lines.take(3)
+    }
 
+    items.forEachIndexed { index, item ->
         val itemDailyPrice = if (item.pricePerDay.isNotBlank()) formatCurrencyAmount(item.pricePerDay) else formatDailyPrice(order.price, order.dateRange)
         val equipDisplayName = if (item.serialNumber.isNotBlank()) "${item.equipmentName} (Seri: ${item.serialNumber})" else item.equipmentName
 
+        // Thời gian thuê: "13:59 08/12/2026 - 13:59 09/12/2026" xuống dòng riêng với "(1 ngày)"
+        val timeLines = formattedDuration.substringBefore(" (").let { first ->
+            val rest = formattedDuration.substringAfter(" (", "").let { if (it.isEmpty()) null else "($it" }
+            listOfNotNull(first, rest)
+        }.flatMap { wrapCell(it, colTime) }
+        val nameLines = wrapCell(equipDisplayName, colName)
+        val lineCount = maxOf(1, timeLines.size, nameLines.size)
+        val lineHeight = 11f * scale
+        val rowHeight = maxOf(20f * scale, lineCount * lineHeight + 9f * scale)
+        page.drawRect(tableLeft, y, tableRight, y + rowHeight, strokeWidth = lineWidth)
+
+        fun drawLines(lines: List<String>, x: Float, align: PdfAlign) {
+            val startY = y + (rowHeight - lines.size * lineHeight) / 2f + lineHeight - 2f * scale
+            lines.forEachIndexed { li, l -> text(l, x, startY + li * lineHeight, align = align) }
+        }
+
         curX = tableLeft
-        val rowData = arrayOf("${index + 1}", equipDisplayName, "01 bộ", formattedDuration, itemDailyPrice)
-        for (i in rowData.indices) {
-            text(rowData[i], cellX(curX, i), y + 14f * scale, align = aligns[i])
+        val cells = listOf(listOf("${index + 1}"), nameLines, listOf("01 bộ"), timeLines, listOf(itemDailyPrice))
+        for (i in cells.indices) {
+            drawLines(cells[i], cellX(curX, i), aligns[i])
             curX += colWidths[i]
-            if (i < rowData.size - 1) {
+            if (i < cells.size - 1) {
                 page.drawLine(curX, y, curX, y + rowHeight, lineWidth)
             }
         }
