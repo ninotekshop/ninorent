@@ -33,6 +33,7 @@ import com.ninotek.ninorent.model.RentalOrder
 import com.ninotek.ninorent.model.defaultLessorInfo
 import com.ninotek.ninorent.ui.theme.*
 import com.ninotek.ninorent.utils.formatCurrencyAmount
+import com.ninotek.ninorent.utils.sortOrdersNewestFirst
 import com.ninotek.ninorent.utils.parseCurrencyToLong
 
 val defaultOrdersList = listOf(
@@ -132,7 +133,7 @@ fun RentalOrdersScreen(
         "Quá hạn ($overdueCount)"
     )
 
-    val filteredOrders = ordersList.filter { order ->
+    val filteredOrders = sortOrdersNewestFirst(ordersList).filter { order ->
         when (selectedTab) {
             1 -> order.status == "Đang thuê"
             2 -> order.status == "Đã trả"

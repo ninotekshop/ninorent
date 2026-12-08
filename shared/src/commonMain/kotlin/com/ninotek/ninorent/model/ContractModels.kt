@@ -368,6 +368,7 @@ class CreateRentalOrderState(
     var lesseeAddress by mutableStateOf("")
     var lesseeIdNumber by mutableStateOf("")
     var lesseeIdIssueDate by mutableStateOf("")
+    var orderSaved by mutableStateOf(false)
     var idCardFrontPhotoUri by mutableStateOf<String?>(null)
     var idCardFrontPhotoBitmap by mutableStateOf<ImageBitmap?>(null)
     var idCardBackPhotoUri by mutableStateOf<String?>(null)
@@ -444,6 +445,7 @@ class CreateRentalOrderState(
         lesseeAddress = ""
         lesseeIdNumber = ""
         lesseeIdIssueDate = ""
+        orderSaved = false
         idCardFrontPhotoUri = null
         idCardFrontPhotoBitmap = null
         idCardBackPhotoUri = null

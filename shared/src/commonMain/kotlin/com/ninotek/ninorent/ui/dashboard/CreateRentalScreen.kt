@@ -439,13 +439,11 @@ fun CreateRentalScreen(
         )
     }
 
-    var isOrderSaved by remember(state.generatedOrderId) { mutableStateOf(false) }
-
     val confirmPaymentAndSaveOrder = {
         state.paymentConfirmed = true
-        if (!isOrderSaved) {
+        if (!state.orderSaved) {
             onCreateOrder(currentCreatedOrder)
-            isOrderSaved = true
+            state.orderSaved = true
             showToast(context, "Đã xác nhận thanh toán & lưu đơn thuê vào CSDL!")
         }
         state.currentStep = 4
@@ -1603,9 +1601,9 @@ fun CreateRentalScreen(
 
                                 Button(
                                     onClick = {
-                                        if (!isOrderSaved) {
+                                        if (!state.orderSaved) {
                                             onCreateOrder(currentCreatedOrder)
-                                            isOrderSaved = true
+                                            state.orderSaved = true
                                         }
                                         state.reset(devicesList)
                                         onSuccess()

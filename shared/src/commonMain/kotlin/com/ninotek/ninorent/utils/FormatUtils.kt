@@ -110,6 +110,21 @@ fun parseEndDateTimeFromOrder(order: RentalOrder): Long? {
         ?: parseDateAtEndOfDay(cleanEnd)
 }
 
+fun parseStartDateTimeFromOrder(order: RentalOrder): Long? {
+    val range = order.dateRange
+    if (range.isBlank()) return null
+    val startPart = range.split("-").map { it.trim() }.getOrNull(0) ?: return null
+    val clean = startPart.substringBefore("(").trim()
+    return parseTimeThenDate(clean) ?: parseDateThenTime(clean)
+}
+
+/** Đơn mới nhất lên đầu (theo ngày thuê, giảm dần; cùng thời điểm thì theo mã đơn giảm dần). */
+fun sortOrdersNewestFirst(orders: List<RentalOrder>): List<RentalOrder> =
+    orders.sortedWith(
+        compareByDescending<RentalOrder> { parseStartDateTimeFromOrder(it) ?: Long.MIN_VALUE }
+            .thenByDescending { it.id }
+    )
+
 fun isOrderOverdue24h(order: RentalOrder, nowMillis: Long = currentTimeMillis()): Boolean {
     if (order.status != "Đang thuê") return false
     val endDateTime = parseEndDateTimeFromOrder(order) ?: return false
