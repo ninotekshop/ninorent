@@ -87,7 +87,7 @@ fun StaffManagementScreen(
         editFullName = staff.fullName
         editPhone = staff.phone
         editEmail = staff.email
-        editPassword = staff.password
+        editPassword = "" // để trống = giữ nguyên mật khẩu hiện tại
         editRole = staff.role
         editErrorMessage = null
         showEditDialog = true
@@ -125,20 +125,8 @@ fun StaffManagementScreen(
             try {
                 val remoteStaff = SupabaseManager.fetchStaffAccounts()
                 if (!remoteStaff.isNullOrEmpty()) {
-                    remoteStaff.forEach { dto ->
-                        val parsedRole = parseUserRole(dto.role)
-                        val acc = UserAccount(
-                            id = dto.id.ifBlank { randomUuid() },
-                            fullName = dto.full_name,
-                            phone = dto.phone,
-                            email = dto.email,
-                            password = dto.password,
-                            role = parsedRole,
-                            staffRoleDetail = dto.staff_role_detail.ifBlank { parsedRole.displayName },
-                            storeId = dto.storeId ?: ""
-                        )
-                        UserAccountStore.registerAccount(context, acc)
-                    }
+                    // Chỉ lưu bản sao để hiển thị; không ghi ngược lên cloud (tài khoản do Supabase Auth quản lý).
+                    UserAccountStore.cacheRemoteAccounts(context, remoteStaff)
                             staffList = UserAccountStore.getStaffAccountsForActiveStore(context).filter {
                         it.phone != currentUser?.phone && it.email != currentUser?.email
                     }
@@ -546,7 +534,7 @@ fun StaffManagementScreen(
                 Button(
                     onClick = {
                         val currentStaff = staffToEdit
-                        if (currentStaff != null && editFullName.isNotBlank() && editPhone.isNotBlank() && editEmail.isNotBlank() && editPassword.length >= 6) {
+                        if (currentStaff != null && editFullName.isNotBlank() && editPhone.isNotBlank() && editEmail.isNotBlank() && (editPassword.isEmpty() || editPassword.length >= 6)) {
                             editErrorMessage = null
                             val updatedStaff = currentStaff.copy(
                                 fullName = editFullName.trim(),
@@ -570,7 +558,7 @@ fun StaffManagementScreen(
                                 }
                             }
                         } else {
-                            editErrorMessage = "Vui lòng điền đầy đủ thông tin (Mật khẩu từ 6 ký tự)!"
+                            editErrorMessage = "Vui lòng điền đầy đủ thông tin (mật khẩu mới nếu nhập phải từ 6 ký tự)!"
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange)

@@ -78,12 +78,15 @@ data class StaffAccountDto(
     val full_name: String,
     val phone: String,
     val email: String,
-    val password: String,
+    /** Không còn dùng: mật khẩu do Supabase Auth quản lý, cột này luôn rỗng. */
+    val password: String = "",
     val role: String,
     val staff_role_detail: String,
     val biometric_enabled: Boolean = false,
     @SerialName("store_id") val storeId: String? = null,
-    @SerialName("created_at") val createdAt: String? = null
+    @SerialName("created_at") val createdAt: String? = null,
+    val auth_uid: String? = null,
+    val is_master: Boolean = false
 )
 
 @Keep
@@ -426,7 +429,9 @@ object SupabaseManager {
         }
 
     private const val DEFAULT_SUPABASE_URL = "https://dgkolxnsglsbqkavmawv.supabase.co"
+    internal const val SUPABASE_URL = DEFAULT_SUPABASE_URL
     private const val DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRna29seG5zZ2xzYnFrYXZtYXd2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkyMjc0NjYsImV4cCI6MjEwNDgwMzQ2Nn0.zY3Gfx503_mY48JwEPmlYgrBlAtFQI_KmHXnlFdyxq8"
+    internal const val SUPABASE_KEY = DEFAULT_SUPABASE_ANON_KEY
 
     val client: SupabaseClient? by lazy {
         try {
@@ -453,7 +458,7 @@ object SupabaseManager {
         return try {
             val response = client?.postgrest
                 ?.from("staff_accounts")
-                ?.select {
+                ?.select(AccountAuth.STAFF_COLUMNS) {
                     if (!storeId.isNullOrBlank()) {
                         filter {
                             eq("store_id", storeId)
@@ -469,61 +474,10 @@ object SupabaseManager {
         }
     }
 
-    suspend fun registerAccount(account: StaffAccountDto) {
-        val supabaseClient = client ?: throw Exception("Supabase client chưa được khởi tạo")
-        val storeIdToAttach = if (!account.storeId.isNullOrBlank()) account.storeId else currentStoreId
-        val validAccount = if (account.id.isBlank()) {
-            account.copy(id = randomUuid(), storeId = storeIdToAttach)
-        } else {
-            account.copy(storeId = storeIdToAttach)
-        }
-        try {
-            logDebug("SupabaseManager", "registerAccount: upserting account for phone=${validAccount.phone}, email=${validAccount.email}, storeId=${validAccount.storeId}")
-            supabaseClient.postgrest
-                .from("staff_accounts")
-                .upsert(validAccount)
-            logDebug("SupabaseManager", "registerAccount: successfully upserted account for phone=${validAccount.phone}")
-        } catch (e: Exception) {
-            logError("SupabaseManager", "Failed to register/upsert account on Supabase for phone=${account.phone}: ${e.message}", e)
-            throw Exception("Lỗi lưu tài khoản lên Supabase: ${e.message ?: e.message}. Vui lòng kiểm tra kết nối hoặc cấu hình RLS trên Supabase!")
-        }
-    }
-
-    suspend fun checkAccountExists(phone: String, email: String): Boolean {
-        return try {
-            val accounts = fetchStaffAccounts()
-            accounts?.any { it.phone == phone || it.email.equals(email, ignoreCase = true) } ?: false
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    suspend fun insertStaffAccount(account: StaffAccountDto): Boolean {
-        return try {
-            registerAccount(account)
-            true
-        } catch (e: Exception) {
-            logError("SupabaseManager", "insertStaffAccount caught exception for phone=${account.phone}: ${e.message}", e)
-            false
-        }
-    }
-
     suspend fun deleteStaffAccountByPhone(phone: String): Boolean {
-        return try {
-            logDebug("SupabaseManager", "deleteStaffAccountByPhone: deleting staff account for phone=$phone")
-            client?.postgrest
-                ?.from("staff_accounts")
-                ?.delete {
-                    filter {
-                        eq("phone", phone)
-                    }
-                }
-            logDebug("SupabaseManager", "deleteStaffAccountByPhone: successfully deleted staff account for phone=$phone")
-            true
-        } catch (e: Exception) {
-            logError("SupabaseManager", "Failed to delete staff account for phone=$phone: ${e.message}", e)
-            false
-        }
+        val r = AccountAuth.call("delete_staff", mapOf("phone" to phone))
+        if (!r.ok) logError("SupabaseManager", "deleteStaffAccountByPhone failed for phone=$phone: ${r.error}")
+        return r.ok
     }
 
     suspend fun updateBiometricStatus(phone: String, enabled: Boolean): Boolean {
@@ -548,6 +502,8 @@ object SupabaseManager {
 
     // --- Customers ---
     private suspend fun fetchCustomersByStoreId(storeIdFilter: String): List<CustomerDto>? {
+        // Chưa đăng nhập Supabase Auth thì RLS trả về rỗng: coi như không kết nối để không xóa nhầm dữ liệu trên máy.
+        if (!AccountAuth.hasSession()) return null
         val c = client ?: return null
         val all = mutableListOf<CustomerDto>()
         return try {
@@ -666,6 +622,8 @@ object SupabaseManager {
 
     // --- Equipment ---
     private suspend fun fetchEquipmentByStoreId(storeIdFilter: String): List<EquipmentDto>? {
+        // Chưa đăng nhập Supabase Auth thì RLS trả về rỗng: coi như không kết nối để không xóa nhầm dữ liệu trên máy.
+        if (!AccountAuth.hasSession()) return null
         val c = client ?: return null
         val all = mutableListOf<EquipmentDto>()
         return try {
@@ -715,6 +673,8 @@ object SupabaseManager {
 
     // --- Rental Orders ---
     private suspend fun fetchRentalOrdersByStoreId(storeIdFilter: String): List<RentalOrderDto>? {
+        // Chưa đăng nhập Supabase Auth thì RLS trả về rỗng: coi như không kết nối để không xóa nhầm dữ liệu trên máy.
+        if (!AccountAuth.hasSession()) return null
         val c = client ?: return null
         val all = mutableListOf<RentalOrderDto>()
         return try {
@@ -792,6 +752,8 @@ object SupabaseManager {
 
     // --- Store Settings ---
     suspend fun fetchStoreSettings(): StoreSettingsDto? {
+        // Chưa đăng nhập Supabase Auth thì RLS trả về rỗng: coi như không kết nối để không xóa nhầm dữ liệu trên máy.
+        if (!AccountAuth.hasSession()) return null
         val storeId = currentStoreId
         if (storeId.isNullOrBlank()) return null
         return try {
@@ -851,19 +813,8 @@ object SupabaseManager {
         return try {
             val supabaseClient = client ?: throw Exception("Supabase client chưa được khởi tạo")
 
-            var staffCount = 0
-            for (staff in staffAccounts) {
-                try {
-                    val storeIdToAttach = if (!staff.storeId.isNullOrBlank()) staff.storeId else currentStoreId
-                    val validStaff = if (staff.id.isBlank()) staff.copy(id = randomUuid(), storeId = storeIdToAttach) else staff.copy(storeId = storeIdToAttach)
-                    supabaseClient.postgrest
-                        .from("staff_accounts")
-                        .upsert(validStaff)
-                    staffCount++
-                } catch (e: Exception) {
-                    logError("SupabaseManager", "Failed to sync staff ${staff.phone}: ${e.message}", e)
-                }
-            }
+            // Tài khoản do Supabase Auth quản lý nên không đẩy từ app.
+            val staffCount = 0
 
             var customerCount = 0
             for (cust in customers) {
@@ -949,7 +900,7 @@ object SupabaseManager {
         try {
             val remoteAccounts = client?.postgrest
                 ?.from("staff_accounts")
-                ?.select()
+                ?.select(AccountAuth.STAFF_COLUMNS)
                 ?.decodeList<StaffAccountDto>() ?: emptyList()
 
             val remoteSettings = client?.postgrest
@@ -1058,23 +1009,12 @@ object SupabaseManager {
             logDebug("SupabaseManager", "purgeStoreData: purging storeIds=$targetIds, ownerPhone=$ownerPhone")
             for (sId in targetIds) {
                 supabaseClient.postgrest.from("store_settings").delete { filter { eq("store_id", sId) } }
-                supabaseClient.postgrest.from("staff_accounts").delete { filter { eq("store_id", sId) } }
+                AccountAuth.call("purge_store", mapOf("store_id" to sId))
                 supabaseClient.postgrest.from("customers").delete { filter { eq("store_id", sId) } }
                 supabaseClient.postgrest.from("equipment").delete { filter { eq("store_id", sId) } }
                 supabaseClient.postgrest.from("rental_orders").delete { filter { eq("store_id", sId) } }
             }
 
-            val cleanPhone = ownerPhone?.replace(" ", "") ?: if (storeId.startsWith("SHOP_")) storeId.removePrefix("SHOP_") else null
-            if (!cleanPhone.isNullOrBlank()) {
-                val fullPhoneWithZero = if (!cleanPhone.startsWith("0")) "0$cleanPhone" else cleanPhone
-                val rawPhoneWithoutZero = cleanPhone.removePrefix("0")
-                try {
-                    supabaseClient.postgrest.from("staff_accounts").delete { filter { eq("phone", fullPhoneWithZero) } }
-                    supabaseClient.postgrest.from("staff_accounts").delete { filter { eq("phone", rawPhoneWithoutZero) } }
-                } catch (e: Exception) {
-                    logError("SupabaseManager", "purgeStoreData phone delete warning: ${e.message}")
-                }
-            }
             logDebug("SupabaseManager", "purgeStoreData: successfully purged storeId=$storeId")
             true
         } catch (e: Exception) {
@@ -1084,24 +1024,8 @@ object SupabaseManager {
     }
 
     suspend fun resetStoreOwnerPassword(phone: String, newPassword: String): Boolean {
-        val supabaseClient = client ?: return false
-        val cleanPhone = phone.replace(" ", "")
-        val fullPhoneWithZero = if (!cleanPhone.startsWith("0")) "0$cleanPhone" else cleanPhone
-        val rawPhoneWithoutZero = cleanPhone.removePrefix("0")
-        return try {
-            supabaseClient.postgrest.from("staff_accounts").update(
-                mapOf("password" to newPassword)
-            ) { filter { eq("phone", fullPhoneWithZero) } }
-
-            supabaseClient.postgrest.from("staff_accounts").update(
-                mapOf("password" to newPassword)
-            ) { filter { eq("phone", rawPhoneWithoutZero) } }
-
-            logDebug("SupabaseManager", "resetStoreOwnerPassword: password reset for phone=$phone")
-            true
-        } catch (e: Exception) {
-            logError("SupabaseManager", "resetStoreOwnerPassword failed for phone=$phone: ${e.message}", e)
-            false
-        }
+        val r = AccountAuth.call("set_password", mapOf("phone" to phone, "new_password" to newPassword))
+        if (!r.ok) logError("SupabaseManager", "resetStoreOwnerPassword failed for phone=$phone: ${r.error}")
+        return r.ok
     }
 }

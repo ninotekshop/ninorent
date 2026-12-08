@@ -323,12 +323,6 @@ class SupabaseClientTest {
     }
 
     @Test
-    fun testCheckAccountExistsOffline() = runTest {
-        val exists = SupabaseManager.checkAccountExists("0900000000", "test@ninotek.com")
-        println("Check account exists in unit test (offline): $exists")
-    }
-
-    @Test
     fun testStoreIdNormalization() {
         assertEquals("SHOP_0901992349", normalizeStoreIdFromPhone("0901992349"))
         assertEquals("SHOP_0901992349", normalizeStoreIdFromPhone("901992349"))

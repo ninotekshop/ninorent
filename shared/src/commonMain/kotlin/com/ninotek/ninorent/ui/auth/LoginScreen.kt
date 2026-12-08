@@ -76,8 +76,11 @@ fun LoginScreen(
         ) { result ->
             when (result) {
                 BiometricResult.Success -> {
-                    UserAccountStore.setCurrentSession(context, biometricAccount)
-                    onLoginSuccess()
+                    if (UserAccountStore.resumeBiometricSession(context, biometricAccount)) {
+                        onLoginSuccess()
+                    } else {
+                        showToast(context, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập bằng mật khẩu một lần để dùng lại vân tay.", long = true)
+                    }
                 }
                 BiometricResult.Cancelled -> Unit
                 BiometricResult.Failed -> showBiometricAuthDialog = true
@@ -128,7 +131,7 @@ fun LoginScreen(
                 UserAccountStore.setCurrentSession(context, validatedAccount)
                 onLoginSuccess()
             } else {
-                generalError = "Tài khoản hoặc mật khẩu không chính xác."
+                generalError = UserAccountStore.lastLoginError ?: "Tài khoản hoặc mật khẩu không chính xác."
             }
         }
     }
@@ -415,8 +418,11 @@ fun LoginScreen(
                             showBiometricAuthDialog = false
                             val bioAcc = UserAccountStore.getBiometricAccount(context)
                             if (bioAcc != null) {
-                                UserAccountStore.setCurrentSession(context, bioAcc)
-                                onLoginSuccess()
+                                if (UserAccountStore.resumeBiometricSession(context, bioAcc)) {
+                                    onLoginSuccess()
+                                } else {
+                                    showToast(context, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập bằng mật khẩu một lần để dùng lại vân tay.", long = true)
+                                }
                             } else {
                                 showToast(context, "Chưa có tài khoản nào bật đăng nhập vân tay.")
                             }

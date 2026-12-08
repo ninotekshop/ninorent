@@ -132,8 +132,7 @@ fun ForgotPasswordScreen(
             } else if (!UserAccountStore.isAccountRegistered(context, trimmed)) {
                 identifierError = "Số điện thoại hoặc Email này chưa được đăng ký trong hệ thống."
             } else {
-                identifierError = null
-                sendOtpCode()
+                identifierError = "Để bảo mật, việc đặt lại mật khẩu do chủ cửa hàng hoặc quản trị viên thực hiện. Vui lòng liên hệ để được cấp mật khẩu mới."
             }
         } else {
             if (!AuthValidation.isValidPhone(trimmed)) {
@@ -141,8 +140,7 @@ fun ForgotPasswordScreen(
             } else if (!UserAccountStore.isAccountRegistered(context, trimmed)) {
                 identifierError = "Số điện thoại hoặc Email này chưa được đăng ký trong hệ thống."
             } else {
-                identifierError = null
-                sendOtpCode()
+                identifierError = "Để bảo mật, việc đặt lại mật khẩu do chủ cửa hàng hoặc quản trị viên thực hiện. Vui lòng liên hệ để được cấp mật khẩu mới."
             }
         }
     }

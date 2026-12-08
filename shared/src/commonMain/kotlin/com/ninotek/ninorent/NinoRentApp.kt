@@ -50,6 +50,7 @@ import com.ninotek.ninorent.ui.auth.SplashScreen
 import com.ninotek.ninorent.ui.dashboard.*
 import com.ninotek.ninorent.ui.theme.NinoRentTheme
 import com.ninotek.ninorent.ui.theme.PrimaryOrange
+import com.ninotek.ninorent.utils.AccountAuth
 import com.ninotek.ninorent.utils.LocalDataStore
 import com.ninotek.ninorent.utils.NotificationHelper
 import com.ninotek.ninorent.utils.PendingSync
@@ -311,7 +312,11 @@ fun NinoRentApp() {
                         }
                     }
                     if (cloudUnreachable) {
-                        showToast(context, "Đang offline: dữ liệu được lưu trên máy và sẽ tự đồng bộ khi có mạng")
+                        if (AccountAuth.hasSession()) {
+                            showToast(context, "Đang offline: dữ liệu được lưu trên máy và sẽ tự đồng bộ khi có mạng")
+                        } else {
+                            showToast(context, "Cần đăng nhập lại để đồng bộ dữ liệu lên cloud (dữ liệu trên máy vẫn dùng bình thường). Hãy đăng xuất rồi đăng nhập lại.", long = true)
+                        }
                     }
                 }
 
