@@ -1372,7 +1372,7 @@ fun CreateRentalScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange)
                             ) {
-                                Text("Tiếp tục: Xem Hợp đồng ➔", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                Text("Xem Hợp đồng ➔", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
