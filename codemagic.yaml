@@ -135,8 +135,13 @@ workflows:
       - name: Compile Kotlin iOS (chẩn đoán lỗi)
         script: |
           chmod +x gradlew
-          ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace --console=plain 2>&1 | tail -150
-          exit ${PIPESTATUS[0]}
+          ./gradlew :shared:linkReleaseFrameworkIosArm64 --console=plain > /tmp/kn.log 2>&1
+          RC=$?
+          echo "===== LOI KOTLIN (e:) ====="
+          grep -E '^(e:|w: .*unresolved)|error:' /tmp/kn.log | head -60
+          echo "===== 60 DONG CUOI KHONG PHAI STACKTRACE ====="
+          grep -v -E '^\s+at |^\.\.\.' /tmp/kn.log | tail -60
+          exit $RC
       - name: Build ipa
         script: |
           chmod +x gradlew
