@@ -157,4 +157,4 @@ workflows:
           - admin@ninotek.vn
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        submit_to_testflight: false   # tester nội bộ dùng được ngay; bật lại khi đã điền Beta App Information
