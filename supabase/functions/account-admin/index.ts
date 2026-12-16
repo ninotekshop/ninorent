@@ -240,6 +240,32 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
+      // Người dùng tự xóa tài khoản của mình (Apple 5.1.1(v)). Chủ cửa hàng: xóa cả dữ liệu cửa hàng và nhân viên.
+      case "delete_self": {
+        const c = await caller(req);
+        if (!c) return fail("Chưa đăng nhập", 401);
+        if (c.is_master === true) return fail("Không thể xóa tài khoản quản trị hệ thống", 403);
+        if (String(c.role).toUpperCase() === "OWNER") {
+          const sid = c.store_id;
+          for (const t of ["rental_orders", "equipment", "customers", "store_settings"]) {
+            await admin.from(t).delete().eq("store_id", sid);
+          }
+          try {
+            const { data: files } = await admin.storage.from("id-cards").list(sid, { limit: 1000 });
+            if (files?.length) await admin.storage.from("id-cards").remove(files.map((f) => `${sid}/${f.name}`));
+          } catch (_) { /* bỏ qua lỗi dọn ảnh */ }
+          const { data: rows } = await admin.from("staff_accounts").select("id, auth_uid").eq("store_id", sid);
+          for (const r of rows ?? []) {
+            await admin.from("staff_accounts").delete().eq("id", r.id);
+            if (r.auth_uid) await admin.auth.admin.deleteUser(r.auth_uid);
+          }
+        } else {
+          await admin.from("staff_accounts").delete().eq("id", c.id);
+          if (c.auth_uid) await admin.auth.admin.deleteUser(c.auth_uid);
+        }
+        return json({ ok: true });
+      }
+
       // Master admin: xóa toàn bộ tài khoản của một cửa hàng.
       case "purge_store": {
         const c = await caller(req);

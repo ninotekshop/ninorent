@@ -53,6 +53,7 @@ import com.ninotek.ninorent.utils.StaffAccountDto
 import com.ninotek.ninorent.utils.StoreSettingsDto
 import com.ninotek.ninorent.utils.SyncSummary
 import com.ninotek.ninorent.utils.SupabaseManager
+import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.launch
 
 @Composable
@@ -145,6 +146,9 @@ fun MoreScreen(
     var showHelpDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var deleteAccountBusy by remember { mutableStateOf(false) }
+    var deleteAccountError by remember { mutableStateOf<String?>(null) }
     var showClearDemoConfirmDialog by remember { mutableStateOf(false) }
     var showCloudSyncProgressDialog by remember { mutableStateOf(false) }
     var showCloudSyncResultDialog by remember { mutableStateOf(false) }
@@ -675,6 +679,18 @@ fun MoreScreen(
                         }
                     }
 
+                    // Xóa tài khoản (bắt buộc theo yêu cầu của App Store)
+                    OutlinedButton(
+                        onClick = { deleteAccountError = null; showDeleteAccountDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Xóa tài khoản", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     // Logout Button
                     Button(
                         onClick = { showLogoutConfirmDialog = true },
@@ -1080,6 +1096,55 @@ fun MoreScreen(
             confirmButton = {
                 TextButton(onClick = { showAboutDialog = false }) {
                     Text("Đóng")
+                }
+            }
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!deleteAccountBusy) showDeleteAccountDialog = false },
+            title = { Text("Xóa tài khoản", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (isOwner) "Tài khoản chủ cửa hàng bị xóa sẽ xóa vĩnh viễn toàn bộ dữ liệu cửa hàng: thiết bị, khách hàng, hợp đồng, ảnh giấy tờ và tài khoản nhân viên. Không thể khôi phục."
+                        else "Tài khoản đăng nhập của bạn sẽ bị xóa vĩnh viễn. Không thể khôi phục."
+                    )
+                    deleteAccountError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !deleteAccountBusy,
+                    onClick = {
+                        deleteAccountBusy = true
+                        deleteAccountError = null
+                        scope.launch {
+                            val r = kotlinx.coroutines.withContext(com.ninotek.ninorent.platform.ioDispatcher) {
+                                com.ninotek.ninorent.utils.AccountAuth.call("delete_self")
+                            }
+                            deleteAccountBusy = false
+                            if (r.ok) {
+                                showDeleteAccountDialog = false
+                                try {
+                                    com.ninotek.ninorent.utils.SupabaseManager.client?.auth?.signOut()
+                                } catch (_: Exception) {}
+                                UserAccountStore.setCurrentSession(context, null)
+                                onLogout()
+                            } else {
+                                deleteAccountError = r.error ?: "Không xóa được tài khoản, vui lòng thử lại."
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(if (deleteAccountBusy) "Đang xóa..." else "Xóa vĩnh viễn", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !deleteAccountBusy, onClick = { showDeleteAccountDialog = false }) {
+                    Text("Hủy")
                 }
             }
         )
